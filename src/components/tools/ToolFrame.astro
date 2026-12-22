@@ -1,0 +1,37 @@
+---
+interface Props { tool: 'calc' | 'lab' }
+const lab = Astro.props.tool === 'lab';
+---
+<div class="tool-frame">
+  <header class="tool-title">
+    <div>
+      <h1>{lab ? 'LLM Simulation Lab' : 'LLM VRAM Calculator'}</h1>
+      <p>{lab ? 'Start with your hardware to find models, compare runtimes and estimate costs.' : 'Choose a model and hardware to check memory, speed and context limits.'}</p>
+    </div>
+    <a href={lab ? '/tools/llm-vram-calculator/' : '/tools/llm-rig-lab/'}>
+      {lab ? 'VRAM Calculator' : 'Simulation Lab'}
+      <svg width="16" height="16" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+        <path d="M3 10h14m-6-6 6 6-6 6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </a>
+  </header>
+  <slot />
+  <details class="tool-reference" id={lab ? 'lab-reference' : 'calculator-reference'}>
+    <summary>{lab ? 'How the simulation works' : 'How to read the estimates'}</summary>
+    <slot name="reference" />
+  </details>
+</div>
+<script>
+  function revealReference() {
+    const reference = document.querySelector<HTMLDetailsElement>('.tool-reference');
+    const target = document.getElementById(location.hash.slice(1));
+    if (!target || !reference?.contains(target)) return;
+    for (let node: HTMLElement | null = target; node; node = node.parentElement) {
+      if (node instanceof HTMLDetailsElement) node.open = true;
+    }
+    target.scrollIntoView();
+  }
+  revealReference();
+  window.addEventListener('astro:page-load', revealReference);
+  window.addEventListener('hashchange', revealReference);
+</script>

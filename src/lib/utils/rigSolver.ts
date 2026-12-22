@@ -10,7 +10,7 @@
 //   Presets: RIG_ARCHETYPE_PRESETS (7 one-click Lab hardware templates)
 //   (Mode 3 compareVpsVsBuyNew lives in rigCostSolver.ts to keep vpsCatalog.ts lazy-loaded.)
 
-import { formatIssue, ggufIssue, modelIssue } from '../inference/compatibility';
+import { formatIssue, ggufIssue, modelIssue, precisionIssue } from '../inference/compatibility';
 import {
   GIB,
   MODEL_PRESETS,
@@ -425,25 +425,14 @@ function isEngineQuantAllowed(
     return false;
   }
 
-  // Hardware precision gating (skip software-emulated FP8 / NVFP4)
-  if (quantId === 'nvfp4' && !anySlotSupportsNvfp4) {
-    return false;
-  }
-  if (quantId === 'fp8' && !anySlotSupportsFp8) {
-    return false;
-  }
-  if (quantId === 'mxfp4') {
-    const isNativeMxfp4 = model.nativeQuantId === 'mxfp4';
-    // On Apple Silicon MLX, only use MXFP4 for checkpoints that ship natively in MXFP4 (e.g. gpt-oss);
-    // standard dense/MoE models use native MLX affine quants (mlx_4bit / mlx_6bit / mlx_8bit).
-    if (engine.id === 'mlx') {
-      if (!isNativeMxfp4) return false;
-    } else if (!anySlotSupportsMxfp4 && !isNativeMxfp4) {
-      return false;
-    }
-  }
-
-  return true;
+  // Search may choose a smaller device subset. The final simulation checks
+  // the precision intersection on the actual selected slots.
+  if (engine.id === 'mlx' && quantId === 'mxfp4' && model.nativeQuantId !== 'mxfp4') return false;
+  return !precisionIssue({
+    supportsFp8: anySlotSupportsFp8,
+    supportsNvfp4: anySlotSupportsNvfp4,
+    supportsMxfp4: anySlotSupportsMxfp4,
+  }, quantId, undefined, model.nativeQuantId);
 }
 
 function getCandidateQuantsForEngine(

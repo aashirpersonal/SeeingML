@@ -31,6 +31,8 @@ export interface ModelPreset {
   readonly llamaGraph?: 'llama' | 'qwen2' | 'qwen3';
   readonly aliases?: string;
   readonly hfRepoId?: string;
+  readonly hfRevision?: string;
+  readonly sourceKind?: 'hub-config' | 'pasted-config' | 'edited' | 'gguf';
   readonly gguf?: import('../inference/ggufModel').GgufInventory;
   readonly ollamaTag?: string;
   readonly totalParamsB: number;

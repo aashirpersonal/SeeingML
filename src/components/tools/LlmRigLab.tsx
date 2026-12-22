@@ -2,6 +2,8 @@
 // Proprietary & excluded from the MIT License. See LICENSE-TOOLS for terms.
 // Unauthorized copying, redistribution, or derivative use is prohibited.
 
+import { ToolIcon } from './ToolControls';
+import './tool-workspace.css';
 import {
   Component,
   type ReactNode,
@@ -131,13 +133,23 @@ const ALL_SNAPPED: SnappedPartsState = {
   model: true,
 };
 
-const DOCK_CONTEXT_STEPS: readonly number[] = [16384, 32768, 65536, 131072, 262144];
+function canLaunch(sim: RigSimulationResult) {
+  return (
+    sim.engineCompatible &&
+    sim.status !== 'oom' &&
+    sim.runCommand.split('\n').some((line) => line.trim() && !line.trimStart().startsWith('#'))
+  );
+}
+
+const DOCK_CONTEXT_STEPS: readonly number[] = [
+  2048, 4096, 8192, 16384, 32768, 65536, 131072, 262144,
+];
 const DOCK_BATCH_STEPS: readonly number[] = [1, 2, 4, 8];
 
 const LAB_MODES: readonly { readonly id: LabMode; readonly label: string }[] = [
-  { id: 'optimize', label: 'Lab' },
-  { id: 'rank', label: 'What Can I Run' },
-  { id: 'cost', label: 'VPS vs. Buy' },
+  { id: 'optimize', label: 'Build a rig' },
+  { id: 'rank', label: 'Find models' },
+  { id: 'cost', label: 'Rent vs. buy' },
 ];
 
 function goalShortLabel(role: RecipeRole): string {
@@ -248,6 +260,17 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
   const [solverMod, setSolverMod] = useState<RigSolverModule | null>(null);
   const shareTimerRef = useRef<number | null>(null);
   const cliCopyTimerRef = useRef<number | null>(null);
+  const inspectorRef = useRef<HTMLDivElement>(null);
+  const [previewCommand, setPreviewCommand] = useState(false);
+  const revealInspector = useCallback(() => {
+    if (!window.matchMedia('(max-width: 979px)').matches) return;
+    window.requestAnimationFrame(() => {
+      inspectorRef.current?.focus({ preventScroll: true });
+      inspectorRef.current?.scrollIntoView({ block: 'start' });
+    });
+  }, []);
+  const [zoom, setZoom] = useState(false);
+  const [wizardVersion, setWizardVersion] = useState(0);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const tablistId = useId();
@@ -301,9 +324,11 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
       } catch (error) {
         if (request !== revision) return;
         apply(DEFAULT_LAB_SETUP);
-        setSetupNotice(error instanceof Error && error.message.startsWith('Cannot restore')
-          ? error.message
-          : 'The shared hardware could not load. Reload to try again.');
+        setSetupNotice(
+          error instanceof Error && error.message.startsWith('Cannot restore')
+            ? error.message
+            : 'The shared hardware could not load. Reload to try again.',
+        );
       } finally {
         if (request === revision) setRestoring(false);
       }
@@ -333,11 +358,13 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
     if (solverMod) return;
     if (setupStep < 2 && !setupComplete) return;
     let cancelled = false;
-    void import('@lib/utils/rigSolver').then((mod) => {
-      if (!cancelled) setSolverMod(mod);
-    }).catch(() => {
-      if (!cancelled) setSolverFailed(true);
-    });
+    void import('@lib/utils/rigSolver')
+      .then((mod) => {
+        if (!cancelled) setSolverMod(mod);
+      })
+      .catch(() => {
+        if (!cancelled) setSolverFailed(true);
+      });
     return () => {
       cancelled = true;
     };
@@ -459,9 +486,7 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
         };
       }
     }
-    return (
-      solveResult.recipes.find((r) => r.role === selectedRecipeRole) ?? solveResult.recipes[0]
-    );
+    return solveResult.recipes.find((r) => r.role === selectedRecipeRole) ?? solveResult.recipes[0];
   }, [
     solveResult,
     solverMod,
@@ -511,8 +536,9 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
       qualityTierLabel: solverMod
         ? solverMod.getQualityTierLabel(tunedSim.config.quantId, resolvedModel)
         : quantLabel,
-      whyItWon: tunedSim.unsupportedReason ?? (
-        tunedSim.status === 'oom'
+      whyItWon:
+        tunedSim.unsupportedReason ??
+        (tunedSim.status === 'oom'
           ? `Pinned ${quantLabel} with ${tunedSim.config.kvPrecisionId.toUpperCase()} KV overflows available memory by ${round1(tunedSim.overflowGB)} GB. Switch to a smaller quant or click Reset.`
           : `Custom tuned ${tunedSim.engine.shortLabel} (${quantLabel}, ${tunedSim.config.kvPrecisionId.toUpperCase()} KV) running at ${tunedSim.estimatedTokPerSec} tok/s. ${placement.shortSummary}`),
       simulation: tunedSim,
@@ -578,6 +604,8 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
     setActivePresetId(EXAMPLE_PRESET_ID);
     setMatchedCpuChipLabel(null);
     setSelectedModelId(DEFAULT_MODEL_ID);
+    setBatchSize(DEFAULT_BATCH_SIZE);
+    setPromptTokens(DEFAULT_PROMPT_TOKENS);
     setTargetContext(DEFAULT_CONTEXT);
     setSnapped(ALL_SNAPPED);
     setSetupComplete(true);
@@ -594,6 +622,9 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
     setSetupNotice('');
     setCostSettings(DEFAULT_LAB_SETUP.costSettings);
     setSetupComplete(false);
+    setWizardVersion((v) => v + 1);
+    setZoom(false);
+    setPreviewCommand(false);
     setSetupStep(1);
     setSnapped(NONE_SNAPPED);
     setRig(BLANK_RIG);
@@ -616,7 +647,11 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
     setPinnedKvPrecisionId(null);
     if (typeof window !== 'undefined' && window.location.search) {
       try {
-        window.history.replaceState(window.history.state, '', window.location.pathname + window.location.hash);
+        window.history.replaceState(
+          window.history.state,
+          '',
+          window.location.pathname + window.location.hash,
+        );
         lastSearch.current = window.location.search;
       } catch {
         // Ignore sandboxed iframe history restrictions
@@ -639,14 +674,15 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
           setSetupStep(topology.isUnifiedRig ? 1 : 2);
         } else if (target.kind === 'ram' || target.kind === 'storage') {
           setSetupStep(topology.isUnifiedRig ? 1 : 3);
-        } else if (target.kind === 'model') {
+        } else if (target.kind === 'model' && activeMode !== 'rank') {
           setSetupStep(4);
         }
         return;
       }
       setEditorTarget(target);
+      if (target) revealInspector();
     },
-    [setupComplete, topology.isUnifiedRig],
+    [setupComplete, topology.isUnifiedRig, revealInspector, activeMode],
   );
 
   // Instant + Connect Box / Mac action directly from the 2D unified canvas
@@ -680,12 +716,20 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
   const handleOpenTuneTab = useCallback(() => {
     setEditorTarget(null);
     setInspectorTab('tune');
-  }, []);
+    revealInspector();
+  }, [revealInspector]);
 
   const handleSelectModelById = useCallback((modelId: string) => {
     const found = MODEL_PRESETS.find((m) => m.id === modelId);
     if (!found) return;
     setSelectedModelId(found.id);
+    setPreviewCommand(false);
+    setSpeculativePreference((pref) =>
+      (pref === 'mtp' && !found.mtpHeads) || (pref === 'dflash' && !found.supportsDflash)
+        ? 'auto'
+        : pref,
+    );
+    setPromptTokens((prev) => Math.min(prev, found.maxContext));
     setTargetContext((prev) => Math.min(prev, found.maxContext));
     setSelectedCandidateKey(null);
     setOverrideSimulation(null);
@@ -712,7 +756,8 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
       setOverrideSimulation(null);
       setPinnedQuantId(null);
       setPinnedKvPrecisionId(null);
-      if (recommendedCtx && recommendedCtx >= 2048) {
+      if (recommendedCtx && recommendedCtx >= 256) {
+        setPromptTokens((prev) => Math.min(prev, recommendedCtx));
         setTargetContext((prev) => Math.min(prev, recommendedCtx));
       }
     },
@@ -753,6 +798,7 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
       setSelectedModelId(model.id);
     }
     setTargetContext((prev) => Math.min(prev, model.maxContext));
+    setPromptTokens((prev) => Math.min(prev, model.maxContext));
     setSelectedCandidateKey(null);
     setOverrideSimulation(null);
     setPinnedQuantId(null);
@@ -845,7 +891,7 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
   ]);
 
   const handleCopyLaunchCommand = useCallback(async () => {
-    if (!activeSim?.runCommand) return;
+    if (!activeSim || !canLaunch(activeSim)) return;
     let ok = false;
     try {
       await navigator.clipboard.writeText(activeSim.runCommand);
@@ -857,6 +903,9 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
     if (ok) {
       setCliCopyState('copied');
       cliCopyTimerRef.current = window.setTimeout(() => setCliCopyState('idle'), 2200);
+    } else {
+      setSetupNotice('Copy failed. Open the command and select its text to copy it.');
+      setPreviewCommand(true);
     }
   }, [activeSim]);
 
@@ -909,7 +958,7 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
   } as const;
 
   const effectiveDockContexts = useMemo(() => {
-    const base = DOCK_CONTEXT_STEPS.filter((c) => c <= resolvedModel.maxContext);
+    const base = DOCK_CONTEXT_STEPS.filter((c) => c <= Math.min(2097152, resolvedModel.maxContext));
     const eff = Math.min(targetContext, resolvedModel.maxContext);
     const list = base.length > 0 ? [...base] : [resolvedModel.maxContext];
     if (!list.includes(eff)) {
@@ -933,54 +982,6 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
     setOverrideSimulation(null);
   };
 
-  // Verdict pill styling for Zone 1 Top Slim Telemetry HUD
-  const hudVerdictMeta = useMemo(() => {
-    if (!activeSim || !activePlacement || !activeSim.engineCompatible) {
-      return {
-        label: activeSim?.unsupportedReason ? 'Unsupported' : 'No recipe',
-        summary: activeSim?.unsupportedReason ?? solveResult?.cannotFitDiagnostic?.headline ?? 'No supported recipe found.',
-        pillClass: 'border-[var(--color-border)] text-[var(--color-text-muted)]',
-        dotClass: 'bg-[var(--color-text-muted)]',
-      };
-    }
-    if (activeSim.status === 'oom') {
-      return {
-        label: 'OOM',
-        summary:
-          solveResult?.cannotFitDiagnostic?.headline ??
-          `${resolvedModel.shortName} exceeds available VRAM and system RAM.`,
-        pillClass:
-          'border-[var(--color-domain-6)]/45 bg-[color-mix(in_srgb,var(--color-domain-6)_15%,transparent)] text-[var(--color-domain-6)]',
-        dotClass: 'bg-[var(--color-domain-6)]',
-      };
-    }
-    if (activePlacement.isCoreInVram) {
-      return {
-        label: activePlacement.badgeLabel,
-        summary: activePlacement.shortSummary,
-        pillClass:
-          'border-[var(--color-domain-4)]/45 bg-[var(--color-tip-subtle)] text-[var(--color-domain-4)]',
-        dotClass: 'bg-[var(--color-domain-4)]',
-      };
-    }
-    if (activePlacement.hasWeightOrExpertSsdSpill) {
-      return {
-        label: activePlacement.badgeLabel,
-        summary: activePlacement.shortSummary,
-        pillClass:
-          'border-[var(--color-domain-6)]/45 bg-[color-mix(in_srgb,var(--color-domain-6)_15%,transparent)] text-[var(--color-domain-6)]',
-        dotClass: 'bg-[var(--color-domain-6)]',
-      };
-    }
-    return {
-      label: activePlacement.badgeLabel,
-      summary: activePlacement.shortSummary,
-      pillClass:
-        'border-[var(--color-domain-5)]/45 bg-[var(--color-warning-subtle)] text-[var(--color-domain-5)]',
-      dotClass: 'bg-[var(--color-domain-5)]',
-    };
-  }, [activeSim, activePlacement, solveResult, resolvedModel.shortName]);
-
   const activeSetupPillText = useMemo(() => {
     if (!activeSim) return '';
     const parts = [
@@ -1000,721 +1001,576 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
     return parts.join(' · ');
   }, [activeSim]);
 
+  useEffect(() => {
+    setCliCopyState('idle');
+  }, [activeSim?.runCommand]);
   const isCustomOrAlternateSetup = Boolean(
-    selectedCandidateKey || pinnedQuantId || pinnedKvPrecisionId || selectedRecipeRole !== 'max_speed',
+    selectedCandidateKey ||
+    pinnedQuantId ||
+    pinnedKvPrecisionId ||
+    selectedRecipeRole !== 'max_speed',
   );
 
-  const isSingleViewportCockpit = activeMode === 'optimize';
-  const missingCandidate = selectedCandidateKey && solveResult &&
+  const missingCandidate =
+    selectedCandidateKey &&
+    solveResult &&
     (!baseRecipe || recipeConfigKey(baseRecipe.simulation) !== selectedCandidateKey);
   const gguf = activeMode === 'optimize' && resolvedModel.gguf;
 
-  if (restoring) return <p role="status" className="p-4">Loading shared hardware…</p>;
+  if (restoring)
+    return (
+      <p role="status" className="p-4">
+        Loading shared hardware…
+      </p>
+    );
 
-  return (
-    <div
-      ref={rootRef}
-      style={dotGridStyle}
-      className={`relative flex w-full flex-col overflow-x-clip ${
-        embedMode
-          ? 'overflow-hidden rounded-2xl border border-[var(--color-border-subtle)]'
-          : 'scroll-mt-14'
-      } ${
-        isSingleViewportCockpit
-          ? embedMode
-            ? 'min-h-[640px] lg:h-[780px]'
-            : 'min-h-[680px] lg:h-[calc(100vh-64px)] lg:max-h-[920px]'
-          : 'min-h-[calc(100vh-64px)]'
-      }`}
+  const fits = activeSim && activeSim.engineCompatible && activeSim.status !== 'oom';
+  const needsArtifact = selectedModelId === 'custom' && !gguf;
+  const canRun = !needsArtifact && activeSim && canLaunch(activeSim);
+  const incomplete = !setupComplete && activeMode !== 'cost';
+  const statusText =
+    activeSim?.unsupportedReason ??
+    solveResult?.cannotFitDiagnostic?.headline ??
+    (activeSim?.engineCompatible ? 'Exceeds available memory' : 'No supported setup found.');
+  const tone = !fits
+    ? 'oom'
+    : activeSim.status === 'tight' || activePlacement?.hasWeightOrExpertSsdSpill
+      ? 'tight'
+      : 'fit';
+  const canSpeculate =
+    !gguf &&
+    activeSim !== null &&
+    ((resolvedModel.mtpHeads > 0 && activeSim.engine.speculative.supportsMtp) ||
+      (resolvedModel.supportsDflash &&
+        activeSim.engine.speculative.supportsDflash &&
+        !(activeSim.engine.id === 'llamacpp' && topology.osSpec.id === 'macos_metal')));
+  const diagramZoom = (
+    <button
+      type="button"
+      className="tw-zoom"
+      aria-pressed={zoom}
+      onClick={() => setZoom((value) => !value)}
     >
-      {/* Widescreen Centered Container (max-w-[1520px] across all 3 modes) */}
-      <div
-        className={`mx-auto flex w-full max-w-[1520px] flex-1 flex-col px-3 pb-3 pt-2.5 sm:px-4 lg:px-6 ${
-          isSingleViewportCockpit ? 'min-h-0' : 'pb-12'
-        }`}
-      >
-        {(setupNotice || missingCandidate || gguf || activeMode === 'rank') && (
-          <p role="status" className="mb-2 break-words text-xs text-[var(--color-text-muted)]">
-            {setupNotice || (missingCandidate
-              ? 'The saved runtime is unavailable. Showing the current recommendation.'
-              : gguf
-                ? <>GGUF weights from <bdi>{gguf.filename}</bdi> · revision {gguf.revision.slice(0, 8)}. Runtime memory is estimated.</>
-                : 'Setup links include hardware and workload. Filters and imported models stay local.')}
-          </p>
-        )}
-        {/* ── SLIM TOP APP BAR (~40px) ── */}
-        <div className="mb-2.5 flex shrink-0 flex-col gap-2 sm:grid sm:grid-cols-[1fr_auto_1fr] sm:items-center sm:gap-3">
-          {/* Left: Brand Status Pill & Quick Rig Crumb */}
-          <div className="flex items-center justify-between gap-2 sm:justify-start">
-            <div className="inline-flex min-w-0 items-center gap-2 rounded-full border border-[var(--color-border-subtle)] bg-[color-mix(in_srgb,var(--color-bg-subtle)_88%,transparent)] px-3 py-1 backdrop-blur-xl">
-              <span
-                className={`h-2 w-2 shrink-0 rounded-full ${
-                  !activeSim ? 'bg-[var(--color-accent)]' : hudVerdictMeta.dotClass
-                }`}
-                aria-hidden="true"
-              />
-              <span className="text-xs font-bold tracking-tight text-[var(--color-text)]">
-                LLM Rig Lab
-              </span>
-              {setupComplete && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveMode('optimize');
-                    setEditorTarget({ kind: 'model' });
-                  }}
-                  title="Replace AI model"
-                  className="hidden max-w-[260px] cursor-pointer items-center gap-1.5 truncate border-l border-[var(--color-border-subtle)] pl-2 font-mono text-[11px] text-[var(--color-text-muted)] transition-colors hover:text-[var(--color-text)] xl:inline-flex"
-                >
-                  <span className="truncate">{compactRigLabel}</span>
-                  <span aria-hidden="true" className="opacity-45">
-                    ·
-                  </span>
-                  <span className="truncate font-semibold text-[var(--color-text)]">
-                    {resolvedModel.shortName}
-                  </span>
-                </button>
-              )}
-            </div>
-
-            {/* Mobile right utilities */}
-            <div className="flex items-center gap-1 sm:hidden">
+      <ToolIcon name="zoom" />
+      {zoom ? 'Fit diagram to screen' : 'Enlarge diagram'}
+    </button>
+  );
+  const panelMode = incomplete ? activeMode : 'optimize';
+  return (
+    <div className="tw-workspace tw-lab" ref={rootRef}>
+      <div className="tw-toolbar">
+        <div role="tablist" aria-label="LLM Simulation Lab Views" className="tw-segments">
+          {LAB_MODES.map((m, idx) => {
+            const selected = activeMode === m.id;
+            return (
               <button
+                key={m.id}
+                ref={(el) => {
+                  tabRefs.current[idx] = el;
+                }}
+                id={`${tablistId}-tab-${m.id}`}
                 type="button"
-                onClick={() => void handleCopyShareLink()}
-                title="Share setup. Estimates recalculate when reopened."
-                className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] px-2.5 text-[11px] font-medium text-[var(--color-text-muted)]"
+                role="tab"
+                aria-selected={selected}
+                aria-controls={`${tablistId}-panel-${m.id}`}
+                tabIndex={selected ? 0 : -1}
+                onClick={() => setActiveMode(m.id)}
+                onKeyDown={(e) => handleTabKeyDown(e, idx)}
               >
-                <span>{shareState === 'copied' ? 'Copied' : 'Share'}</span>
+                {m.label}
               </button>
-              {!embedMode && (
-                <a
-                  href="#lab-reference"
-                  className="inline-flex h-7 items-center gap-1 rounded-full border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] px-2.5 text-[11px] font-medium text-[var(--color-text-muted)] no-underline"
-                >
-                  <span>Docs ↓</span>
-                </a>
-              )}
-            </div>
-          </div>
-
-          {/* Center: 3-Mode Segmented Control */}
-          <div className="flex justify-center">
-            <div
-              role="tablist"
-              aria-label="LLM Simulation Lab Views"
-              className="inline-flex max-w-full items-center gap-0.5 rounded-full border border-[var(--color-border-subtle)] bg-[color-mix(in_srgb,var(--color-bg-subtle)_90%,transparent)] p-0.5 shadow-xs backdrop-blur-xl"
-            >
-              {LAB_MODES.map((m, idx) => {
-                const selected = activeMode === m.id;
-                return (
-                  <button
-                    key={m.id}
-                    ref={(el) => {
-                      tabRefs.current[idx] = el;
-                    }}
-                    id={`${tablistId}-tab-${m.id}`}
-                    type="button"
-                    role="tab"
-                    aria-selected={selected}
-                    aria-controls={`${tablistId}-panel-${m.id}`}
-                    tabIndex={selected ? 0 : -1}
-                    onClick={() => setActiveMode(m.id)}
-                    onKeyDown={(e) => handleTabKeyDown(e, idx)}
-                    className={`min-h-[28px] cursor-pointer whitespace-nowrap rounded-full px-3 py-0.5 text-[11px] font-semibold tracking-tight transition-all sm:px-3.5 sm:text-xs ${
-                      selected
-                        ? 'bg-[var(--color-text)] text-[var(--color-bg)] shadow-xs'
-                        : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
-                    }`}
-                  >
-                    {m.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Desktop Right Utilities */}
-          <div className="hidden items-center justify-end gap-1.5 sm:flex">
-            <button
-              type="button"
-              onClick={() => void handleCopyShareLink()}
-              title="Share setup. Estimates recalculate when reopened."
-              className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] px-3 text-[11px] font-medium text-[var(--color-text-muted)] transition-colors hover:border-[var(--color-border)] hover:text-[var(--color-text)]"
-            >
-              <span>{shareState === 'copied' ? 'Link Copied' : 'Share setup'}</span>
-            </button>
-            {!embedMode && (
-              <>
-                <EmbedButton
-                  embedId="llm-rig-lab"
-                  title="LLM Simulation Lab: 2D Hardware Workbench, Optimizer & Cost Planner"
-                  canonicalUrl="https://seeingml.com/tools/llm-rig-lab/"
-                  compactHeight={700}
-                  standardHeight={840}
-                  tallHeight={1020}
-                  className="!min-h-[28px] !rounded-full !border-[var(--color-border-subtle)] !bg-[var(--color-bg-subtle)] !px-3 !py-0.5 !text-[11px]"
-                />
-                <a
-                  href="#lab-reference"
-                  className="inline-flex h-7 items-center gap-1 rounded-full border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] px-3 text-[11px] font-medium text-[var(--color-text-muted)] no-underline transition-colors hover:border-[var(--color-border)] hover:text-[var(--color-text)]"
-                >
-                  <span>Docs</span>
-                  <span aria-hidden="true">↓</span>
-                </a>
-              </>
-            )}
-          </div>
+            );
+          })}
         </div>
 
-        {/* ═══════════════════════════════════════════════════════════════════ */}
-        {/* MODE 1: SINGLE-VIEWPORT WIDESCREEN LAB                             */}
-        {/* ═══════════════════════════════════════════════════════════════════ */}
-        {activeMode === 'optimize' && (
-          <div
-            id={`${tablistId}-panel-optimize`}
-            role="tabpanel"
-            aria-labelledby={`${tablistId}-tab-optimize`}
-            className="relative flex min-h-0 flex-1 flex-col gap-2.5"
-          >
-            {/* A. SPLIT-STAGE ONBOARDING (Left 1.15fr Live Blueprint + Right 0.85fr Setup Card) */}
-            {!setupComplete && (
-              <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 lg:grid-cols-[1.15fr_0.85fr] lg:items-stretch">
-                {/* Left: Crisp Centered 2D Live Rig Blueprint Canvas */}
-                <div className="relative flex min-h-[260px] flex-col overflow-hidden rounded-2xl border border-[var(--color-border-subtle)] bg-[color-mix(in_srgb,var(--color-bg-subtle)_52%,transparent)] shadow-sm backdrop-blur-sm lg:min-h-0">
-                  <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--color-border-subtle)] px-4 py-2">
-                    <span className="font-mono text-[10.5px] font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
-                      Live 2D Hardware Blueprint
-                    </span>
-                    <span className="font-mono text-[10.5px] text-[var(--color-text-subtle)]">
-                      {snapped.cpu || snapped.gpus || snapped.ramAndStorage
-                        ? `${topology.isUnifiedRig && topology.activeGpuSlots.length > 1 ? `${topology.activeGpuSlots.length}× Cluster · ` : `${topology.osSpec.shortLabel} · `}${round1(topology.totalUsableVramGB)}G ${topology.isUnifiedRig ? 'Unified' : topology.isCpuOnlyRig ? 'RAM' : 'VRAM'}`
-                        : 'Parts snap into place as you pick'}
-                    </span>
+        <div className="tw-actions">
+          {(setupComplete || setupStep > 1 || activeMode === 'cost') && (
+            <button type="button" onClick={handleStartOver} className="tw-action">
+              <ToolIcon name="reset" />
+              Reset
+            </button>
+          )}
+          {!embedMode && (
+            <EmbedButton
+              embedId="llm-rig-lab"
+              title="LLM Simulation Lab: 2D Hardware Workbench, Optimizer & Cost Planner"
+              canonicalUrl="https://seeingml.com/tools/llm-rig-lab/"
+              compactHeight={700}
+              standardHeight={840}
+              tallHeight={1020}
+            />
+          )}
+          {!incomplete && (
+            <button
+              type="button"
+              data-tool-action="share"
+              onClick={() => void handleCopyShareLink()}
+              className="tw-action tw-bordered"
+              title="Copy a link to this setup"
+            >
+              <ToolIcon name={shareState === 'copied' ? 'check' : 'share'} />
+              {shareState === 'copied' ? 'Copied' : 'Share setup'}
+            </button>
+          )}
+        </div>
+      </div>
+      {(setupNotice || missingCandidate || gguf || (activeMode === 'rank' && setupComplete)) && (
+        <p role="status" className="mb-2 break-words text-xs text-[var(--color-text-muted)]">
+          {setupNotice ||
+            (missingCandidate ? (
+              'The saved runtime is unavailable. Showing the current recommendation.'
+            ) : gguf ? (
+              <>
+                GGUF weights from <bdi>{gguf.filename}</bdi> · revision {gguf.revision.slice(0, 8)}.
+                Runtime memory is estimated.
+              </>
+            ) : (
+              'Setup links include hardware and workload. Filters and imported models stay local.'
+            ))}
+        </p>
+      )}
+
+      {(activeMode === 'optimize' || incomplete) && (
+        <div
+          role="tabpanel"
+          id={tablistId + '-panel-' + panelMode}
+          aria-labelledby={tablistId + '-tab-' + panelMode}
+        >
+          {incomplete && (
+            <div className="tw-surface tw-setup">
+              <div className="tw-wizard">
+                <RigSetupWizard
+                  key={wizardVersion}
+                  hardwareOnly={activeMode === 'rank'}
+                  step={setupStep}
+                  onStepChange={setSetupStep}
+                  rig={rig}
+                  onChangeRig={handleChangeRig}
+                  snapped={snapped}
+                  onChangeSnapped={setSnapped}
+                  matchedCpuChipLabel={matchedCpuChipLabel}
+                  onChangeMatchedCpuChipLabel={setMatchedCpuChipLabel}
+                  modelId={selectedModelId}
+                  onSelectModelId={handleSelectModelById}
+                  onImportCustomModel={handleImportCustomModel}
+                  onComplete={handleCompleteSetup}
+                  onQuickExample={handleQuickExample}
+                />
+              </div>
+              <div className="tw-blueprint" style={dotGridStyle}>
+                <div className="tw-between">
+                  <h2>
+                    <ToolIcon name="chip" />
+                    Hardware preview
+                  </h2>
+                  {(snapped.cpu || snapped.gpus || snapped.ramAndStorage) && (
+                    <span>{compactRigLabel}</span>
+                  )}
+                </div>
+                <div className="tw-diagram" data-zoom={zoom}>
+                  <RigWorkbenchCanvas
+                    rig={rig}
+                    topology={topology}
+                    model={resolvedModel}
+                    activeRecipe={null}
+                    snapped={snapped}
+                    setupComplete={false}
+                    activeOnboardingStep={setupStep}
+                    isAssessing={false}
+                    selectedTarget={null}
+                    onSelectTarget={handleSelectCanvasTarget}
+                    matchedCpuChipLabel={matchedCpuChipLabel}
+                  />
+                </div>
+                {diagramZoom}
+                <p>
+                  {activeMode === 'rank'
+                    ? 'Finish setup to see which models fit this machine.'
+                    : 'Select a component in the diagram to edit it.'}
+                </p>
+              </div>
+            </div>
+          )}
+          {setupComplete && !solverMod && (
+            <p role={solverFailed ? 'alert' : 'status'} className="p-4 text-sm">
+              {solverFailed
+                ? 'The simulation could not load. Reload this page to try again.'
+                : 'Loading the simulation…'}
+            </p>
+          )}
+          {setupComplete && solverMod && (
+            <>
+              <section
+                aria-label="Estimated performance and memory"
+                data-tone={tone}
+                data-tool-result={
+                  fits ? activeSim.status : activeSim?.engineCompatible ? 'oom' : 'unsupported'
+                }
+                className="tw-rig-result tw-surface"
+              >
+                <div className="tw-setup-info">
+                  <button
+                    type="button"
+                    className="tw-model"
+                    onClick={() => handleSelectCanvasTarget({ kind: 'model' })}
+                  >
+                    {resolvedModel.shortName} <span>Change</span>
+                  </button>
+                  {fits ? (
+                    <button
+                      type="button"
+                      onClick={handleOpenTuneTab}
+                      className="tw-recipe"
+                      title="Tune weight format, KV cache and speculative decoding"
+                    >
+                      <ToolIcon name="settings" />
+                      {activeSetupPillText}
+                    </button>
+                  ) : (
+                    <p className="tw-note" role="status">
+                      {statusText}
+                    </p>
+                  )}
+                </div>
+                {fits && (
+                  <>
+                    <dl className="tw-rig-metrics" role="status">
+                      <div>
+                        <dt>{batchSize > 1 ? 'Est. per user' : 'Est. speed'}</dt>
+                        <dd>
+                          {needsArtifact ? (
+                            'N/A'
+                          ) : (
+                            <>
+                              {displayTokPerSec.toFixed(1)} <small>tok/s</small>
+                            </>
+                          )}
+                        </dd>
+                        {!needsArtifact && batchSize > 1 && (
+                          <dd className="tw-all-users">
+                            {round1(displayTotalTokPerSec)} tok/s total
+                          </dd>
+                        )}
+                      </div>
+                      <div>
+                        <dt>First token</dt>
+                        <dd>
+                          {needsArtifact ? (
+                            'N/A'
+                          ) : (
+                            <>
+                              {activeSim.ttftSeconds} <small>s</small>
+                            </>
+                          )}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>
+                          {topology.isUnifiedRig
+                            ? 'Unified'
+                            : topology.isCpuOnlyRig
+                              ? 'RAM'
+                              : 'VRAM'}{' '}
+                          used
+                        </dt>
+                        <dd>
+                          {round1(activeSim.totalVramUsedGB)}
+                          <small> / {round1(activeSim.usableVramPoolGB)} GiB</small>
+                        </dd>
+                      </div>
+                    </dl>
+                  </>
+                )}
+                <div className="tw-run">
+                  {canRun ? (
+                    <>
+                      <button
+                        type="button"
+                        className="tw-primary"
+                        data-tool-action="copy"
+                        onClick={() => void handleCopyLaunchCommand()}
+                      >
+                        <ToolIcon name={cliCopyState === 'copied' ? 'check' : 'copy'} />
+                        {cliCopyState === 'copied' ? 'Copied' : 'Copy command'}
+                      </button>
+                      <button
+                        className="tw-action tw-bordered"
+                        type="button"
+                        onClick={() => setPreviewCommand((v) => !v)}
+                        aria-label="Show launch command"
+                        title="Show launch command"
+                        aria-expanded={previewCommand}
+                      >
+                        <ToolIcon name="terminal" />
+                      </button>
+                    </>
+                  ) : fits && needsArtifact ? (
+                    <p className="tw-note">Architecture estimate only</p>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setActiveMode('rank')}
+                      className="tw-primary"
+                    >
+                      Find models <ToolIcon name="arrow" />
+                    </button>
+                  )}
+                </div>
+              </section>
+              {canRun && previewCommand && (
+                <pre className="tw-cli" tabIndex={0}>
+                  <code>{activeSim.runCommand}</code>
+                </pre>
+              )}
+              <div className="tw-bench">
+                <div className="tw-surface tw-machine">
+                  <div className="tw-between tw-machine-top">
+                    <h2>
+                      <ToolIcon name="chip" />
+                      {compactRigLabel}
+                    </h2>
+                    {fits && activePlacement && (
+                      <span
+                        className="tw-status"
+                        data-tone={tone}
+                        title={activePlacement.shortSummary}
+                      >
+                        <ToolIcon name={tone === 'fit' ? 'check' : 'warn'} />
+                        {activePlacement.badgeLabel}
+                      </span>
+                    )}
                   </div>
-                  <div className="flex min-h-0 flex-1 items-center justify-center">
+                  <div className="tw-diagram" data-zoom={zoom} style={dotGridStyle}>
                     <RigWorkbenchCanvas
                       rig={rig}
                       topology={topology}
                       model={resolvedModel}
-                      activeRecipe={null}
+                      activeRecipe={activeRecipe}
                       snapped={snapped}
-                      setupComplete={false}
-                      activeOnboardingStep={setupStep}
-                      isAssessing={false}
-                      selectedTarget={null}
+                      setupComplete={true}
+                      isAssessing={solveResult === null}
+                      selectedTarget={editorTarget}
                       onSelectTarget={handleSelectCanvasTarget}
+                      onQuickConnectBox={handleQuickConnectUnifiedBox}
                       matchedCpuChipLabel={matchedCpuChipLabel}
                     />
                   </div>
-                </div>
-
-                {/* Right: Spacious Zero-Clip Setup Card */}
-                <div className="flex min-h-0 flex-col">
-                  <RigSetupWizard
-                    step={setupStep}
-                    onStepChange={setSetupStep}
-                    rig={rig}
-                    onChangeRig={handleChangeRig}
-                    snapped={snapped}
-                    onChangeSnapped={setSnapped}
-                    matchedCpuChipLabel={matchedCpuChipLabel}
-                    onChangeMatchedCpuChipLabel={setMatchedCpuChipLabel}
-                    modelId={selectedModelId}
-                    onSelectModelId={handleSelectModelById}
-                    onImportCustomModel={handleImportCustomModel}
-                    onComplete={handleCompleteSetup}
-                    onQuickExample={handleQuickExample}
-                  />
-                </div>
-              </div>
-            )}
-
-            {/* B. ACTIVE 3-ZONE WIDESCREEN 2D COCKPIT (Fits cleanly in 1 desktop viewport!) */}
-            {setupComplete && !solverMod && (
-              <p role={solverFailed ? 'alert' : 'status'} className="p-4 text-sm">
-                {solverFailed
-                  ? 'The simulation could not load. Reload this page to try again.'
-                  : 'Loading the simulation…'}
-              </p>
-            )}
-            {setupComplete && solverMod && (
-              <>
-                {/* ZONE 1: HERO RESULT & LIVE SPEEDOMETER STRIP (Zero truncated prose) */}
-                <section
-                  aria-label="Estimated performance and memory"
-                  role="status"
-                  aria-live="off"
-                  className="flex shrink-0 flex-col gap-2.5 rounded-2xl border border-[var(--color-border)] bg-[color-mix(in_srgb,var(--color-bg-elevated)_96%,transparent)] px-4 py-2.5 shadow-sm backdrop-blur-xl lg:flex-row lg:items-center lg:justify-between lg:gap-4"
-                >
-                  {/* LEFT: Prominent Live Speedometer (+ Explicit Batch Stream & Total Readout) */}
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-                    {activeSim?.engineCompatible && activeSim.status !== 'oom' ? (
-                      <>
-                        <div
-                          title={`Simulated baseline: ${activeSim.estimatedTokPerSec} tok/s${batchSize > 1 ? ` per stream (${activeSim.batchedTokPerSec} tok/s total across ${batchSize} streams)` : ''}`}
-                          className="flex items-center gap-2.5"
+                  {diagramZoom}
+                  <div className="tw-dock">
+                    <div className="tw-between">
+                      <span>{isCustomOrAlternateSetup ? 'Current goal' : 'Optimize for'}</span>
+                      {solveResult && solveResult.recipes.length > 0 && (
+                        <div role="group" aria-label="Optimization presets" className="tw-segments">
+                          {solveResult.recipes.map((recipe) => {
+                            const isActive =
+                              !selectedCandidateKey &&
+                              !pinnedQuantId &&
+                              !pinnedKvPrecisionId &&
+                              activeRecipe?.role === recipe.role;
+                            return (
+                              <button
+                                key={recipe.role}
+                                type="button"
+                                aria-pressed={isActive}
+                                onClick={() => {
+                                  setSelectedRecipeRole(recipe.role);
+                                  setSelectedCandidateKey(null);
+                                  setOverrideSimulation(null);
+                                  setPinnedQuantId(null);
+                                  setPinnedKvPrecisionId(null);
+                                }}
+                              >
+                                {goalShortLabel(recipe.role)}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                    <div className="tw-fields" data-simple={!canSpeculate}>
+                      <label>
+                        {batchSize > 1 ? 'Context per user' : 'Context'}
+                        <select
+                          value={Math.min(targetContext, resolvedModel.maxContext)}
+                          onChange={(e) => handleChangeTargetContext(Number(e.target.value))}
                         >
-                          <div className="flex flex-col items-center justify-center gap-0.5">
-                            <span className="font-mono text-[10px] font-semibold text-[var(--color-domain-4)]">
-                              Estimated
-                            </span>
-                          </div>
-
-                          <div className="flex items-baseline gap-1.5">
-                            <span className="font-mono text-2xl font-extrabold leading-none tracking-tight tabular-nums text-[var(--color-text)] sm:text-[30px]">
-                              ~{displayTokPerSec.toFixed(1)}
-                            </span>
-                            <span className="font-mono text-xs font-semibold text-[var(--color-text-muted)]">
-                              {batchSize > 1 ? 'tok/s / stream' : 'tok/s'}
-                            </span>
-                          </div>
-                        </div>
-
-                        {batchSize > 1 && (
-                          <span className="inline-flex items-center rounded-full border border-[var(--color-domain-4)]/40 bg-[var(--color-tip-subtle)] px-2.5 py-1 font-mono text-[11px] font-bold tabular-nums text-[var(--color-domain-4)]">
-                            ~{Math.round(displayTotalTokPerSec).toLocaleString()} tok/s total ({batchSize}×)
-                          </span>
-                        )}
-                      </>
-                    ) : (
-                      <div className="flex items-center gap-2">
-                        <span className="h-2.5 w-2.5 rounded-full bg-[var(--color-domain-6)]" aria-hidden="true" />
-                        <span className="font-mono text-xl font-extrabold leading-none text-[var(--color-domain-6)]">
-                          {activeSim?.unsupportedReason ? 'Unsupported' : activeSim ? 'OOM' : 'No match'}
-                        </span>
-                        <span className="text-xs font-medium text-[var(--color-text-muted)]">
-                          {activeSim?.engineCompatible ? 'Exceeds available memory' : hudVerdictMeta.summary}
-                        </span>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* CENTER: Winning Recipe Spotlight Pill + Compact Status, TTFT & VRAM */}
-                  <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
-                    {activeSim?.engineCompatible && activeSim.status !== 'oom' && (
+                          {effectiveDockContexts.map((n) => (
+                            <option key={n} value={n}>
+                              {formatContextLabel(n)}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label>
+                        Users
+                        <select
+                          value={batchSize}
+                          disabled={Boolean(gguf) && batchSize === 1}
+                          onChange={(e) => {
+                            setBatchSize(Number(e.target.value));
+                            setSelectedCandidateKey(null);
+                            setOverrideSimulation(null);
+                          }}
+                        >
+                          {Array.from(new Set([...DOCK_BATCH_STEPS, batchSize]))
+                            .filter((n) => !gguf || n === 1 || batchSize === n)
+                            .map((n) => (
+                              <option value={n} key={n} disabled={!!gguf && n > 1}>
+                                {n}
+                              </option>
+                            ))}
+                        </select>
+                      </label>
+                      {canSpeculate && (
+                        <label>
+                          Speculation
+                          <select
+                            value={activeSpecModeForDock}
+                            onChange={(e) =>
+                              handleDockSpecToggle(e.target.value as typeof activeSpecModeForDock)
+                            }
+                          >
+                            <option value="off">Off</option>
+                            <option value="prose">Auto · prose</option>
+                            <option value="code">Auto · code</option>
+                          </select>
+                        </label>
+                      )}
                       <button
                         type="button"
+                        className="tw-action tw-bordered"
+                        aria-pressed={!editorTarget && inspectorTab === 'tune'}
                         onClick={handleOpenTuneTab}
-                        title="Click to tune quantization, KV cache, or speculative mode"
-                        className="inline-flex max-w-full cursor-pointer flex-wrap items-center gap-x-1.5 gap-y-0.5 rounded-2xl border border-[var(--color-accent)]/50 bg-[color-mix(in_srgb,var(--color-accent)_14%,var(--color-bg))] px-2.5 py-1 font-mono text-[11px] font-bold text-[var(--color-text)] shadow-xs transition-colors hover:border-[var(--color-accent)] sm:flex-nowrap sm:rounded-full sm:px-3 sm:text-xs"
                       >
-                        <span className="shrink-0 text-[10px] font-semibold uppercase tracking-wider text-[var(--color-accent-text)]">
-                          {isCustomOrAlternateSetup ? 'Active:' : 'Best Setup:'}
-                        </span>
-                        <span className="break-words sm:truncate">{activeSetupPillText}</span>
+                        <ToolIcon name="settings" />
+                        Tune
                       </button>
-                    )}
-
-                    <span
-                      className={`inline-flex max-w-full shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-[10.5px] font-bold ${hudVerdictMeta.pillClass}`}
-                    >
-                      <span
-                        className={`h-1.5 w-1.5 shrink-0 rounded-full ${hudVerdictMeta.dotClass}`}
-                        aria-hidden="true"
-                      />
-                      <span className="truncate">{hudVerdictMeta.label}</span>
-                    </span>
-
-                    {activeSim?.engineCompatible && activeSim.status !== 'oom' && (
-                      <div className="flex items-center gap-2.5 font-mono text-xs tabular-nums">
-                        <div className="flex items-baseline gap-1">
-                          <span className="text-[10px] uppercase text-[var(--color-text-subtle)]">
-                            TTFT
-                          </span>
-                          <span className="font-bold text-[var(--color-text)]">
-                            {activeSim.ttftSeconds}s
-                          </span>
-                        </div>
-                        <span
-                          aria-hidden="true"
-                          className="h-3.5 w-px bg-[var(--color-border-subtle)]"
-                        />
-                        <div className="flex items-baseline gap-1">
-                          <span className="text-[10px] uppercase text-[var(--color-text-subtle)]">
-                            {topology.isUnifiedRig
-                              ? 'Unified'
-                              : topology.isCpuOnlyRig
-                                ? 'RAM'
-                                : 'VRAM'}
-                          </span>
-                          <span className="font-bold text-[var(--color-text)]">
-                            {round1(activeSim.totalVramUsedGB)}/{round1(activeSim.usableVramPoolGB)}G
-                          </span>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* RIGHT: De-Emphasized Secondary Ghost Actions */}
-                  <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-                    {activeSim?.engineCompatible && activeSim.status !== 'oom' ? (
-                      <button
-                        type="button"
-                        onClick={() => void handleCopyLaunchCommand()}
-                        title={activeSim.runCommand}
-                        className={`inline-flex min-h-[32px] cursor-pointer items-center gap-1.5 rounded-xl border px-2.5 py-1 font-mono text-[11px] font-semibold transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] ${
-                          cliCopyState === 'copied'
-                            ? 'border-[var(--color-domain-4)] bg-[var(--color-tip-subtle)] text-[var(--color-domain-4)]'
-                            : 'border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)] hover:text-[var(--color-text)]'
-                        }`}
-                      >
-                        <span aria-hidden="true">&gt;_</span>
-                        <span>{cliCopyState === 'copied' ? 'Copied!' : 'Copy CLI'}</span>
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => setActiveMode('rank')}
-                        className="inline-flex min-h-[32px] cursor-pointer items-center gap-1 rounded-xl border border-[var(--color-accent)] bg-[var(--color-accent-subtle)] px-3 py-1 text-xs font-semibold text-[var(--color-accent-text)]"
-                      >
-                        <span>Models That Fit →</span>
-                      </button>
-                    )}
-
-                    <button
-                      type="button"
-                      onClick={handleStartOver}
-                      title="Reset lab and configure a new rig"
-                      className="inline-flex min-h-[32px] cursor-pointer items-center gap-1 rounded-xl border border-[var(--color-border-subtle)] bg-transparent px-2.5 py-1 text-[11px] font-medium text-[var(--color-text-subtle)] transition-colors hover:border-[var(--color-border)] hover:bg-[var(--color-bg)] hover:text-[var(--color-text)]"
-                    >
-                      <span>Reset</span>
-                    </button>
-                  </div>
-                </section>
-
-                {/* ZONE 2 (~64% LEFT 2D STAGE + PINNED QUICK-CONTROL DOCK) + ZONE 3 (~36% PERMANENT RIGHT INSPECTOR RAIL) */}
-                <div className="grid min-h-0 flex-1 grid-cols-1 gap-3.5 lg:grid-cols-[minmax(0,64fr)_minmax(0,36fr)]">
-                  {/* ZONE 2: Left Main Stage */}
-                  <div className="relative flex min-h-[360px] flex-col overflow-hidden rounded-2xl border border-[var(--color-border-subtle)] bg-[color-mix(in_srgb,var(--color-bg-subtle)_48%,transparent)] lg:min-h-0">
-                    {/* Interactive 2D Canvas */}
-                    <div className="flex min-h-0 flex-1 items-center justify-center">
-                      <RigWorkbenchCanvas
-                        rig={rig}
-                        topology={topology}
-                        model={resolvedModel}
-                        activeRecipe={activeRecipe}
-                        snapped={snapped}
-                        setupComplete={true}
-                        isAssessing={solveResult === null}
-                        selectedTarget={editorTarget}
-                        onSelectTarget={handleSelectCanvasTarget}
-                        onQuickConnectBox={handleQuickConnectUnifiedBox}
-                        matchedCpuChipLabel={matchedCpuChipLabel}
-                      />
                     </div>
-
-                    {/* Pinned Floating Bottom Quick-Control Dock inside Left Stage */}
-                    <div className="shrink-0 px-3 pb-2.5 pt-1">
-                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--color-border)] bg-[color-mix(in_srgb,var(--color-bg-elevated)_95%,transparent)] px-2.5 py-1.5 shadow-md backdrop-blur-xl">
-                        {/* Left Controls: Context, Batch, Quant & KV (opens Tune!), Speculative */}
-                        <div className="flex flex-wrap items-center gap-2">
-                          {/* Context quick pills */}
-                          <div className="flex items-center gap-1">
-                            <span className="font-mono text-[10px] font-semibold uppercase text-[var(--color-text-subtle)]">
-                              Ctx
-                            </span>
-                            <div className="inline-flex rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-bg)] p-0.5">
-                              {effectiveDockContexts.map((ctx) => {
-                                const active =
-                                  Math.min(targetContext, resolvedModel.maxContext) === ctx;
-                                return (
-                                  <button
-                                    key={ctx}
-                                    type="button"
-                                    aria-pressed={active}
-                                    onClick={() => handleChangeTargetContext(ctx)}
-                                    className={`min-h-[24px] cursor-pointer rounded-md px-1.5 font-mono text-[10.5px] font-semibold transition-colors ${
-                                      active
-                                        ? 'bg-[var(--color-accent)] text-white'
-                                        : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
-                                    }`}
-                                  >
-                                    {formatContextLabel(ctx)}
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          </div>
-
-                          {/* Batch quick pills */}
-                          <div className="flex items-center gap-1">
-                            <span className="font-mono text-[10px] font-semibold uppercase text-[var(--color-text-subtle)]">
-                              Batch
-                            </span>
-                            <div className="inline-flex rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-bg)] p-0.5">
-                              {DOCK_BATCH_STEPS.map((b) => (
-                                <button
-                                  key={b}
-                                  type="button"
-                                  aria-pressed={batchSize === b}
-                                  onClick={() => {
-                                    setBatchSize(b);
-                                    setSelectedCandidateKey(null);
-                                    setOverrideSimulation(null);
-                                  }}
-                                  className={`min-h-[24px] min-w-[22px] cursor-pointer rounded-md px-1 font-mono text-[10.5px] font-semibold transition-colors ${
-                                    batchSize === b
-                                      ? 'bg-[var(--color-accent)] text-white'
-                                      : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
-                                  }`}
-                                >
-                                  {b}
-                                </button>
-                              ))}
-                            </div>
-                          </div>
-
-                          {/* Quant & KV pill: STRICTLY opens Tune tab, NEVER Replace Model! */}
-                          <button
-                            type="button"
-                            onClick={handleOpenTuneTab}
-                            aria-pressed={!editorTarget && inspectorTab === 'tune'}
-                            className={`inline-flex min-h-[28px] cursor-pointer items-center gap-1 rounded-lg border px-2 py-0.5 font-mono text-[10.5px] font-semibold transition-colors ${
-                              !editorTarget && inspectorTab === 'tune'
-                                ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
-                                : 'border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text)] hover:border-[var(--color-accent)]'
-                            }`}
-                          >
-                            <span className="opacity-70">Quant &amp; KV:</span>
-                            <span>
-                              {activeSim
-                                ? `${activeSim.effectiveQuantLabel} · ${activeSim.config.kvPrecisionId.toUpperCase()}`
-                                : 'Tune'}
-                            </span>
-                          </button>
-
-                          {/* Speculative / MTP quick toggle */}
-                          <div className="flex items-center gap-1">
-                            <span className="font-mono text-[10px] font-semibold uppercase text-[var(--color-text-subtle)]">
-                              MTP
-                            </span>
-                            <div className="inline-flex rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-bg)] p-0.5">
-                              {(
-                                [
-                                  { id: 'off' as const, label: 'Off' },
-                                  { id: 'prose' as const, label: 'Prose' },
-                                  { id: 'code' as const, label: 'Code' },
-                                ] as const
-                              ).map((opt) => (
-                                <button
-                                  key={opt.id}
-                                  type="button"
-                                  aria-pressed={activeSpecModeForDock === opt.id}
-                                  onClick={() => handleDockSpecToggle(opt.id)}
-                                  className={`min-h-[24px] cursor-pointer rounded-md px-1.5 font-mono text-[10.5px] font-semibold transition-colors ${
-                                    activeSpecModeForDock === opt.id
-                                      ? 'bg-[var(--color-accent)] text-white'
-                                      : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
-                                  }`}
-                                >
-                                  {opt.label}
-                                </button>
-                              ))}
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Right: 3 Quick Preset Recipe Chips (Fastest · Best Quality · Max Context) */}
-                        {solveResult && solveResult.recipes.length > 0 && (
-                          <div
-                            role="group"
-                            aria-label="Optimization presets"
-                            className="inline-flex items-center gap-1"
-                          >
-                            {solveResult.recipes.map((recipe) => {
-                              const isActive =
-                                !selectedCandidateKey &&
-                                !pinnedQuantId &&
-                                !pinnedKvPrecisionId &&
-                                activeRecipe?.role === recipe.role;
-                              return (
-                                <button
-                                  key={recipe.role}
-                                  type="button"
-                                  aria-pressed={isActive}
-                                  onClick={() => {
-                                    setSelectedRecipeRole(recipe.role);
-                                    setSelectedCandidateKey(null);
-                                    setOverrideSimulation(null);
-                                    setPinnedQuantId(null);
-                                    setPinnedKvPrecisionId(null);
-                                  }}
-                                  className={`min-h-[26px] cursor-pointer whitespace-nowrap rounded-lg border px-2 py-0.5 text-[11px] font-semibold transition-colors ${
-                                    isActive
-                                      ? 'border-[var(--color-accent)] bg-[var(--color-accent-subtle)] text-[var(--color-accent-text)]'
-                                      : 'border-[var(--color-border-subtle)] bg-[var(--color-bg)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)] hover:text-[var(--color-text)]'
-                                  }`}
-                                >
-                                  {goalShortLabel(recipe.role)}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* ZONE 3: Permanent Docked Right Inspector Rail (~36% width, internally scrollable) */}
-                  <div className="flex min-h-[420px] flex-col lg:min-h-0">
-                    <LabPanel fallback={<InspectorLoadingSkeleton />}>
-                      <ComponentInspector
-                        activeTab={inspectorTab}
-                        onChangeTab={(tab) => {
-                          setEditorTarget(null);
-                          setInspectorTab(tab);
-                        }}
-                        editorTarget={editorTarget}
-                        onCloseEditor={() => setEditorTarget(null)}
-                        onSelectEditorTarget={(next) => setEditorTarget(next)}
-                        rig={rig}
-                        topology={topology}
-                        onChangeRig={handleChangeRig}
-                        matchedCpuChipLabel={matchedCpuChipLabel}
-                        onChangeMatchedCpuChipLabel={setMatchedCpuChipLabel}
-                        model={resolvedModel}
-                        modelId={selectedModelId}
-                        onSelectModelId={handleSelectModelById}
-                        onImportCustomModel={handleImportCustomModel}
-                        solveResult={solveResult}
-                        activeRecipe={activeRecipe}
-                        runtimeComparisonRows={runtimeComparisonRows}
-                        onSelectRuntimeSimulation={handleSelectRuntimeSimulation}
-                        pinnedQuantId={pinnedQuantId}
-                        onChangePinnedQuantId={setPinnedQuantId}
-                        pinnedKvPrecisionId={pinnedKvPrecisionId}
-                        onChangePinnedKvPrecisionId={setPinnedKvPrecisionId}
-                        targetContext={targetContext}
-                        onChangeTargetContext={handleChangeTargetContext}
-                        promptTokens={promptTokens}
-                        onChangePromptTokens={(val) => {
-                          setPromptTokens(val);
-                          setSelectedCandidateKey(null);
-                          setOverrideSimulation(null);
-                        }}
-                        batchSize={batchSize}
-                        onChangeBatchSize={(val) => {
-                          setBatchSize(val);
-                          setSelectedCandidateKey(null);
-                          setOverrideSimulation(null);
-                        }}
-                        minUsableTokPerSec={minQualitySpeed}
-                        onChangeMinUsableTokPerSec={(val) => {
-                          setMinQualitySpeed(val);
-                          setSelectedCandidateKey(null);
-                          setOverrideSimulation(null);
-                        }}
-                        speculativePreference={speculativePreference}
-                        onChangeSpeculativePreference={(val) => {
-                          setSpeculativePreference(val);
-                          setSelectedCandidateKey(null);
-                          setOverrideSimulation(null);
-                        }}
-                        speculativeWorkload={speculativeWorkload}
-                        onChangeSpeculativeWorkload={(val) => {
-                          setSpeculativeWorkload(val);
-                          setSelectedCandidateKey(null);
-                          setOverrideSimulation(null);
-                        }}
-                        calculatorLink={calculatorLink}
-                        onOpenModelsTab={() => setActiveMode('rank')}
-                      />
-                    </LabPanel>
                   </div>
                 </div>
-              </>
-            )}
-          </div>
-        )}
-
-        {/* ═══════════════════════════════════════════════════════════════════ */}
-        {/* MODE 2: WHAT CAN I RUN (Full 1520px Widescreen)                    */}
-        {/* ═══════════════════════════════════════════════════════════════════ */}
-        {activeMode === 'rank' && (
-          <div
-            id={`${tablistId}-panel-rank`}
-            role="tabpanel"
-            aria-labelledby={`${tablistId}-tab-rank`}
-            className="flex w-full flex-1 flex-col pt-2"
-          >
-            {!setupComplete ? (
-              <div className="flex flex-1 items-center justify-center py-10">
-                <div className="flex w-full max-w-md flex-col items-center rounded-2xl border border-[var(--color-border-subtle)] bg-[color-mix(in_srgb,var(--color-bg-subtle)_88%,transparent)] p-8 text-center shadow-lg backdrop-blur-2xl">
-                  <h2 className="text-base font-semibold tracking-tight text-[var(--color-text)]">
-                    Set up your hardware first
-                  </h2>
-                  <p className="mt-2 text-xs leading-relaxed text-[var(--color-text-muted)]">
-                    Configure your machine in the Lab tab to rank all {MODEL_PRESETS.length}+ local
-                    models across VRAM-resident and RAM/SSD streaming tiers.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSetupStep(1);
-                      setActiveMode('optimize');
-                    }}
-                    className="mt-5 inline-flex min-h-[38px] cursor-pointer items-center justify-center rounded-full bg-[var(--color-accent)] px-5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-[var(--color-accent-hover)]"
-                  >
-                    Set up my hardware →
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleQuickExample}
-                    className="mt-3 cursor-pointer text-[11px] font-medium text-[var(--color-text-subtle)] underline-offset-2 hover:text-[var(--color-text)] hover:underline"
-                  >
-                    Or preview with an RTX 4090 example rig
-                  </button>
+                <div className="tw-inspector" tabIndex={-1} ref={inspectorRef}>
+                  <LabPanel fallback={<InspectorLoadingSkeleton />}>
+                    <ComponentInspector
+                      activeTab={inspectorTab}
+                      onChangeTab={(tab) => {
+                        setEditorTarget(null);
+                        setInspectorTab(tab);
+                      }}
+                      editorTarget={editorTarget}
+                      onCloseEditor={() => setEditorTarget(null)}
+                      onSelectEditorTarget={(next) => setEditorTarget(next)}
+                      rig={rig}
+                      topology={topology}
+                      onChangeRig={handleChangeRig}
+                      matchedCpuChipLabel={matchedCpuChipLabel}
+                      onChangeMatchedCpuChipLabel={setMatchedCpuChipLabel}
+                      model={resolvedModel}
+                      modelId={selectedModelId}
+                      onSelectModelId={handleSelectModelById}
+                      onImportCustomModel={handleImportCustomModel}
+                      solveResult={solveResult}
+                      activeRecipe={activeRecipe}
+                      runtimeComparisonRows={runtimeComparisonRows}
+                      onSelectRuntimeSimulation={handleSelectRuntimeSimulation}
+                      pinnedQuantId={pinnedQuantId}
+                      onChangePinnedQuantId={setPinnedQuantId}
+                      pinnedKvPrecisionId={pinnedKvPrecisionId}
+                      onChangePinnedKvPrecisionId={setPinnedKvPrecisionId}
+                      targetContext={targetContext}
+                      onChangeTargetContext={handleChangeTargetContext}
+                      promptTokens={promptTokens}
+                      onChangePromptTokens={(val) => {
+                        setPromptTokens(val);
+                        setSelectedCandidateKey(null);
+                        setOverrideSimulation(null);
+                      }}
+                      batchSize={batchSize}
+                      onChangeBatchSize={(val) => {
+                        setBatchSize(val);
+                        setSelectedCandidateKey(null);
+                        setOverrideSimulation(null);
+                      }}
+                      minUsableTokPerSec={minQualitySpeed}
+                      onChangeMinUsableTokPerSec={(val) => {
+                        setMinQualitySpeed(val);
+                        setSelectedCandidateKey(null);
+                        setOverrideSimulation(null);
+                      }}
+                      speculativePreference={speculativePreference}
+                      onChangeSpeculativePreference={(val) => {
+                        setSpeculativePreference(val);
+                        setSelectedCandidateKey(null);
+                        setOverrideSimulation(null);
+                      }}
+                      speculativeWorkload={speculativeWorkload}
+                      onChangeSpeculativeWorkload={(val) => {
+                        setSpeculativeWorkload(val);
+                        setSelectedCandidateKey(null);
+                        setOverrideSimulation(null);
+                      }}
+                      calculatorLink={calculatorLink}
+                      onOpenModelsTab={() => setActiveMode('rank')}
+                    />
+                  </LabPanel>
                 </div>
               </div>
-            ) : (
-              <LabPanel fallback={<ModeLoadingSkeleton label="Model Compatibility" />}>
-                <Mode2CatalogRankerView
-                  rig={rig}
-                  topology={topology}
-                  targetContext={targetContext}
-                  promptTokens={promptTokens}
-                  batchSize={batchSize}
-                  speculativePreference={mode2And3SpecPref}
-                  speculativeWorkload={speculativeWorkload}
-                  onGgufImport={resetGgufWorkload}
-                  onSelectModelForMode1={handleSelectModelForMode1}
-                  onEditRigOnWorkbench={() => setActiveMode('optimize')}
-                />
-              </LabPanel>
-            )}
-          </div>
-        )}
+            </>
+          )}
+        </div>
+      )}
 
-        {/* ═══════════════════════════════════════════════════════════════════ */}
-        {/* MODE 3: VPS VS. BUY (Full 1520px Widescreen)                       */}
-        {/* ═══════════════════════════════════════════════════════════════════ */}
-        {activeMode === 'cost' && (
-          <div
-            id={`${tablistId}-panel-cost`}
-            role="tabpanel"
-            aria-labelledby={`${tablistId}-tab-cost`}
-            className="w-full flex-1 pt-2"
-          >
-            <LabPanel fallback={<ModeLoadingSkeleton label="VPS vs. Buy Planner" />}>
-              <Mode3CostComparisonView
-                selectedModel={resolvedModel}
-                onSelectModel={handleSelectModelById}
-                targetContext={targetContext}
-                promptTokens={promptTokens}
-                batchSize={batchSize}
-                electricityUsdPerKwh={electricityUsdPerKwh}
-                onChangeElectricityUsdPerKwh={handleChangeElectricity}
-                speculativePreference={mode2And3SpecPref}
-                speculativeWorkload={speculativeWorkload}
-                costSettings={costSettings}
-                onChangeCostSettings={handleChangeCostSettings}
-                onLoadRigOntoBench={handleLoadRigOntoBench}
-              />
-            </LabPanel>
-          </div>
-        )}
-      </div>
+      {activeMode === 'rank' && setupComplete && (
+        <div
+          id={`${tablistId}-panel-rank`}
+          role="tabpanel"
+          aria-labelledby={`${tablistId}-tab-rank`}
+          className="flex w-full flex-1 flex-col pt-2"
+        >
+          <LabPanel fallback={<ModeLoadingSkeleton label="Model Compatibility" />}>
+            <Mode2CatalogRankerView
+              rig={rig}
+              topology={topology}
+              targetContext={targetContext}
+              promptTokens={promptTokens}
+              batchSize={batchSize}
+              speculativePreference={mode2And3SpecPref}
+              speculativeWorkload={speculativeWorkload}
+              onGgufImport={resetGgufWorkload}
+              onSelectModelForMode1={handleSelectModelForMode1}
+              onEditRigOnWorkbench={() => setActiveMode('optimize')}
+            />
+          </LabPanel>
+        </div>
+      )}
+
+      {/* ═══════════════════════════════════════════════════════════════════ */}
+      {/* MODE 3: VPS VS. BUY (Full 1520px Widescreen)                       */}
+      {/* ═══════════════════════════════════════════════════════════════════ */}
+      {activeMode === 'cost' && (
+        <div
+          id={`${tablistId}-panel-cost`}
+          role="tabpanel"
+          aria-labelledby={`${tablistId}-tab-cost`}
+          className="w-full flex-1 pt-2"
+        >
+          <LabPanel fallback={<ModeLoadingSkeleton label="VPS vs. Buy Planner" />}>
+            <Mode3CostComparisonView
+              selectedModel={resolvedModel}
+              onSelectModel={handleSelectModelById}
+              targetContext={targetContext}
+              promptTokens={promptTokens}
+              batchSize={batchSize}
+              electricityUsdPerKwh={electricityUsdPerKwh}
+              onChangeElectricityUsdPerKwh={handleChangeElectricity}
+              speculativePreference={mode2And3SpecPref}
+              speculativeWorkload={speculativeWorkload}
+              costSettings={costSettings}
+              onChangeCostSettings={handleChangeCostSettings}
+              onLoadRigOntoBench={handleLoadRigOntoBench}
+            />
+          </LabPanel>
+        </div>
+      )}
     </div>
   );
 }

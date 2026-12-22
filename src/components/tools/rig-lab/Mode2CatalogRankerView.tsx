@@ -2,7 +2,8 @@
 // Proprietary & excluded from the MIT License. See LICENSE-TOOLS for terms.
 // Unauthorized copying, redistribution, or derivative use is prohibited.
 
-import { useDeferredValue, useId, useMemo, useState } from 'react';
+import { useDeferredValue, useId, useMemo, useRef, useState } from 'react';
+import type { HfGgufChoice } from '@lib/utils/hfGguf';
 import {
   MODEL_PRESETS,
   formatContextLabel,
@@ -14,11 +15,7 @@ import {
   type ModelUseCase,
 } from '../../../lib/utils/llmVramEngine';
 import type { ResolvedRigTopology, RigSpec } from '../../../lib/utils/rigPhysicsEngine';
-import {
-  rankModelsForRig,
-  type RankedModelEntry,
-} from '../../../lib/utils/rigSolver';
-import { RigMiniSchematic } from './RigMiniSchematic';
+import { rankModelsForRig, type RankedModelEntry } from '../../../lib/utils/rigSolver';
 
 export interface Mode2CatalogRankerViewProps {
   readonly rig: RigSpec;
@@ -83,27 +80,32 @@ function formatTierMeta(tier: CapabilityTier): { label: string; className: strin
     case 'frontier':
       return {
         label: 'Frontier',
-        className: 'border-[var(--color-domain-7)]/40 bg-[var(--color-domain-7)]/15 text-[var(--color-domain-7)]',
+        className:
+          'border-[var(--color-domain-7)]/40 bg-[var(--color-domain-7)]/15 text-[var(--color-domain-7)]',
       };
     case 'flagship':
       return {
         label: 'Flagship',
-        className: 'border-[var(--color-accent)]/40 bg-[var(--color-accent-subtle)] text-[var(--color-accent-text)]',
+        className:
+          'border-[var(--color-accent)]/40 bg-[var(--color-accent-subtle)] text-[var(--color-accent-text)]',
       };
     case 'strong':
       return {
         label: 'Strong',
-        className: 'border-[var(--color-domain-3)]/40 bg-[var(--color-domain-3)]/15 text-[var(--color-domain-3)]',
+        className:
+          'border-[var(--color-domain-3)]/40 bg-[var(--color-domain-3)]/15 text-[var(--color-domain-3)]',
       };
     case 'capable':
       return {
         label: 'Capable',
-        className: 'border-[var(--color-domain-4)]/40 bg-[var(--color-domain-4)]/15 text-[var(--color-domain-4)]',
+        className:
+          'border-[var(--color-domain-4)]/40 bg-[var(--color-domain-4)]/15 text-[var(--color-domain-4)]',
       };
     case 'compact':
       return {
         label: 'Compact',
-        className: 'border-[var(--color-border)] bg-[var(--color-bg-elevated)] text-[var(--color-text-muted)]',
+        className:
+          'border-[var(--color-border)] bg-[var(--color-bg-elevated)] text-[var(--color-text-muted)]',
       };
   }
 }
@@ -144,9 +146,15 @@ function formatTtft(seconds: number): string {
 }
 
 function formatParamsBadge(model: ModelPreset): string {
-  const total = model.totalParamsB >= 10 ? `${round1(model.totalParamsB)}B` : `${model.totalParamsB.toFixed(1)}B`;
+  const total =
+    model.totalParamsB >= 10
+      ? `${round1(model.totalParamsB)}B`
+      : `${model.totalParamsB.toFixed(1)}B`;
   if (model.isMoE) {
-    const active = model.activeParamsB >= 10 ? `${round1(model.activeParamsB)}B` : `${model.activeParamsB.toFixed(1)}B`;
+    const active =
+      model.activeParamsB >= 10
+        ? `${round1(model.activeParamsB)}B`
+        : `${model.activeParamsB.toFixed(1)}B`;
     return `${total} (A${active} MoE)`;
   }
   return `${total} Dense`;
@@ -199,9 +207,11 @@ export function Mode2CatalogRankerView({
   const [visibleLimit, setVisibleLimit] = useState<number>(PAGE_STEP);
 
   // External Hugging Face repo testing state (lazy-loads hfConfigParser ONLY on submit)
+  const hfRequest = useRef(0);
   const [hfInput, setHfInput] = useState<string>('');
   const [showPasteJson, setShowPasteJson] = useState<boolean>(false);
   const [pasteJson, setPasteJson] = useState<string>('');
+  const [hfChoices, setHfChoices] = useState<readonly HfGgufChoice[]>([]);
   const [hfLoading, setHfLoading] = useState<boolean>(false);
   const [hfError, setHfError] = useState<string>('');
   const [externalRecords, setExternalRecords] = useState<readonly ExternalHfRecord[]>([]);
@@ -225,15 +235,12 @@ export function Mode2CatalogRankerView({
     [targetContext, deferredMinContext],
   );
 
-  const extraModels = useMemo(
-    () => externalRecords.map((rec) => rec.model),
-    [externalRecords],
-  );
+  const extraModels = useMemo(() => externalRecords.map((rec) => rec.model), [externalRecords]);
 
-  const customSpecsById = useMemo(() => {
-    const map = new Map<string, CustomModelSpec>();
+  const recordsById = useMemo(() => {
+    const map = new Map<string, ExternalHfRecord>();
     for (const rec of externalRecords) {
-      map.set(rec.id, rec.customSpec);
+      map.set(rec.id, rec);
     }
     return map;
   }, [externalRecords]);
@@ -252,7 +259,15 @@ export function Mode2CatalogRankerView({
         speculativeWorkload,
         extraModels,
       }),
-    [rig, evalContext, promptTokens, batchSize, speculativePreference, speculativeWorkload, extraModels],
+    [
+      rig,
+      evalContext,
+      promptTokens,
+      batchSize,
+      speculativePreference,
+      speculativeWorkload,
+      extraModels,
+    ],
   );
 
   const isFiltering =
@@ -273,7 +288,10 @@ export function Mode2CatalogRankerView({
         if (deferredUseCase !== 'all' && !entry.model.useCases.includes(deferredUseCase)) {
           return false;
         }
-        if (deferredMinSpeed > 0 && entry.bestRecipe.simulation.estimatedTokPerSec < deferredMinSpeed) {
+        if (
+          deferredMinSpeed > 0 &&
+          entry.bestRecipe.simulation.estimatedTokPerSec < deferredMinSpeed
+        ) {
           return false;
         }
         if (
@@ -290,6 +308,7 @@ export function Mode2CatalogRankerView({
             entry.model.family,
             entry.model.aliases ?? '',
             entry.model.hfRepoId ?? '',
+            recordsById.get(entry.model.id)?.repoLabel ?? '',
             entry.model.architectureNote,
             entry.model.capabilityTier,
             entry.model.useCases.join(' '),
@@ -330,9 +349,18 @@ export function Mode2CatalogRankerView({
       vram: apply(rankResult.fitsInVram),
       streaming: apply(rankResult.unlockedByStreaming),
     };
-  }, [rankResult, deferredUseCase, deferredMinSpeed, deferredMinContext, deferredSearch, sortKey]);
+  }, [
+    rankResult,
+    recordsById,
+    deferredUseCase,
+    deferredMinSpeed,
+    deferredMinContext,
+    deferredSearch,
+    sortKey,
+  ]);
 
-  const activeEntries = activeTab === 'vram' ? filterAndSortEntries.vram : filterAndSortEntries.streaming;
+  const activeEntries =
+    activeTab === 'vram' ? filterAndSortEntries.vram : filterAndSortEntries.streaming;
   const visibleEntries = isFiltering ? activeEntries : activeEntries.slice(0, visibleLimit);
   const remainingCount = Math.max(0, activeEntries.length - visibleEntries.length);
 
@@ -370,6 +398,19 @@ export function Mode2CatalogRankerView({
     };
   }, [highlightedExternalId, externalRecords, rankResult]);
 
+  function beginHfRequest(fieldId: string) {
+    const request = ++hfRequest.current;
+    const field = document.getElementById(fieldId);
+    setHfLoading(true);
+    return {
+      current: () =>
+        request === hfRequest.current && field?.isConnected && field.closest('details')?.open,
+      finish: () => {
+        if (request === hfRequest.current) setHfLoading(false);
+      },
+    };
+  }
+
   async function handleTestHfRepo(overrideRepo?: string) {
     const raw = (overrideRepo ?? hfInput).trim();
     setHfError('');
@@ -378,12 +419,13 @@ export function Mode2CatalogRankerView({
       setHfInput(overrideRepo);
     }
 
+    setHfChoices([]);
     // A closed or replaced import panel must not apply its pending response.
-    const importField = document.getElementById(hfInputId);
-    setHfLoading(true);
+    const request = beginHfRequest(hfInputId);
     try {
       // Dynamic import ONLY on submit so Mode 2 keeps zero static parser bundle weight
       const parser = await import('../../../lib/utils/hfConfigParser');
+      if (!request.current()) return;
       const checked = parser.validateHfRepoInput(raw);
       if (!checked.ok) {
         setHfError(checked.error);
@@ -391,11 +433,12 @@ export function Mode2CatalogRankerView({
       }
 
       const parsed = await parser.fetchHuggingFaceConfig(raw);
-      if (!importField?.isConnected) return;
+      if (!request.current()) return;
       const resolvedBase = resolveModel('custom', parsed.spec);
       const { gguf } = parsed.spec;
-      const repoKey = `hf-custom:${checked.repoId.toLowerCase()}`;
-      const uniqueId = gguf ? `${repoKey}@${gguf.revision}/${gguf.filename}` : repoKey;
+      const revision = gguf?.revision ?? parsed.spec.hfRevision ?? 'main';
+      const repoKey = `hf-custom:${checked.repoId.toLowerCase()}@${encodeURIComponent(revision)}`;
+      const uniqueId = gguf ? `${repoKey}/${gguf.filename}` : repoKey;
       const taggedModel: ModelPreset = {
         ...resolvedBase,
         id: uniqueId,
@@ -406,7 +449,7 @@ export function Mode2CatalogRankerView({
         id: uniqueId,
         model: taggedModel,
         customSpec: parsed.spec,
-        repoLabel: checked.repoId,
+        repoLabel: `${checked.repoId}@${revision}${gguf ? ' / ' + gguf.filename : ''}`,
         detectedNotes: parsed.detectedNotes,
       };
 
@@ -414,31 +457,41 @@ export function Mode2CatalogRankerView({
       setExternalRecords((prev) => [nextRecord, ...prev.filter((r) => r.id !== uniqueId)]);
       setHighlightedExternalId(uniqueId);
     } catch (err) {
-      if (!importField?.isConnected) return;
+      if (!request.current()) return;
+      if (err instanceof Error && 'choices' in err && Array.isArray(err.choices)) {
+        setHfChoices(err.choices);
+        return;
+      }
       setHfError(
         err instanceof Error
           ? err.message
           : 'Could not load that Hugging Face repository. Check the org/model ID or paste config.json directly.',
       );
     } finally {
-      setHfLoading(false);
+      request.finish();
     }
   }
 
   async function handleParsePastedJson() {
+    setHfChoices([]);
     setHfError('');
     if (!pasteJson.trim()) {
       setHfError('Paste the contents of config.json first.');
       return;
     }
-    setHfLoading(true);
+    const request = beginHfRequest(pasteJsonId);
     try {
       const parser = await import('../../../lib/utils/hfConfigParser');
+      if (!request.current()) return;
       const jsonObj = JSON.parse(pasteJson) as Record<string, unknown>;
-      const parsed = parser.parseHuggingFaceConfigJson(jsonObj, hfInput.trim() || undefined);
+      const parsed = parser.parseHuggingFaceConfigJson(jsonObj);
       const resolvedBase = resolveModel('custom', parsed.spec);
-      const slug = parsed.spec.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 48);
-      const uniqueId = `hf-custom:paste-${slug || 'model'}`;
+      const signature = JSON.stringify(parsed.spec);
+      const existing = externalRecords.find(
+        (r) =>
+          r.customSpec.sourceKind === 'pasted-config' && JSON.stringify(r.customSpec) === signature,
+      );
+      const uniqueId = existing?.id ?? `hf-custom:paste-${externalRecords.length + 1}`;
       const taggedModel: ModelPreset = {
         ...resolvedBase,
         id: uniqueId,
@@ -448,7 +501,7 @@ export function Mode2CatalogRankerView({
         id: uniqueId,
         model: taggedModel,
         customSpec: parsed.spec,
-        repoLabel: parsed.spec.hfRepoId ?? parsed.spec.name,
+        repoLabel: existing?.repoLabel ?? `Pasted config.json #${externalRecords.length + 1}`,
         detectedNotes: parsed.detectedNotes,
       };
 
@@ -457,11 +510,10 @@ export function Mode2CatalogRankerView({
       setShowPasteJson(false);
       setPasteJson('');
     } catch (err) {
-      setHfError(
-        err instanceof Error ? err.message : 'Invalid JSON syntax in pasted config.json.',
-      );
+      if (!request.current()) return;
+      setHfError(err instanceof Error ? err.message : 'Invalid JSON syntax in pasted config.json.');
     } finally {
-      setHfLoading(false);
+      request.finish();
     }
   }
 
@@ -474,8 +526,10 @@ export function Mode2CatalogRankerView({
   }
 
   const vramTabLabel = rankResult.topology.isCpuOnlyRig
-    ? 'Fits in Host RAM (Resident)'
-    : 'Fits in GPU VRAM / Unified Memory';
+    ? 'Fits in RAM'
+    : rankResult.topology.isUnifiedRig
+      ? 'Fits in unified memory'
+      : 'Fits in VRAM';
 
   const rigSummaryText = rankResult.topology.isCpuOnlyRig
     ? `${round1(rankResult.topology.usableHostRamGB)} GB usable host RAM (${round1(rankResult.topology.effectiveHostRamBwGBs)} GB/s)`
@@ -491,274 +545,306 @@ export function Mode2CatalogRankerView({
 
   return (
     <section className="flex flex-col gap-4" aria-label="Visual Model Compatibility Bench">
-      {/* Mini 2D Workbench Header Strip */}
-      <div className="flex flex-col gap-3 rounded-2xl border border-[var(--color-border-subtle)] bg-[color-mix(in_srgb,var(--color-bg-subtle)_86%,transparent)] p-3.5 shadow-xs backdrop-blur-xl md:flex-row md:items-center md:justify-between sm:p-4">
-        <div className="w-full shrink-0 md:w-[330px] lg:w-[360px]">
-          <RigMiniSchematic
-            rig={rig}
-            topology={topology}
-            badgeLabel="ACTIVE BENCH"
-            accentTone="violet"
-            compact
-          />
+      <div className="tw-between tw-rank-title">
+        <div>
+          <h2>{activeRigHeadline}</h2>
+          <p className="tw-note">
+            {rigSummaryText} · {topology.storageSpec.shortLabel} · {formatContextLabel(evalContext)}{' '}
+            context
+          </p>
         </div>
-
-        <div className="flex min-w-0 flex-1 flex-col gap-2 md:flex-row md:items-center md:justify-between">
-          <div className="min-w-0">
-            <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--color-accent-text)]">
-              Testing Catalog Against Active Rig
-            </span>
-            <h3 className="mt-0.5 truncate text-sm font-bold text-[var(--color-text)] sm:text-base">
-              {activeRigHeadline}
-            </h3>
-            <p className="m-0 mt-0.5 font-mono text-[11px] text-[var(--color-text-muted)]">
-              {rigSummaryText} | {topology.storageSpec.shortLabel} | {formatContextLabel(evalContext)} ctx
-            </p>
-          </div>
-
-          <button
-            type="button"
-            onClick={onEditRigOnWorkbench}
-            className="inline-flex min-h-[36px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-[var(--color-accent)]/50 bg-[var(--color-accent-subtle)] px-4 py-1.5 text-xs font-semibold text-[var(--color-accent-text)] transition-colors hover:bg-[var(--color-accent)] hover:text-white focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
-          >
-            <span>Edit Rig on Workbench</span>
-          </button>
-        </div>
+        <button type="button" className="tw-action tw-bordered" onClick={onEditRigOnWorkbench}>
+          Edit hardware
+        </button>
       </div>
-
-      {/* Inline External Hugging Face Repo Tester */}
-      <div className="rounded-2xl border border-[var(--color-border-subtle)] bg-[color-mix(in_srgb,var(--color-bg-subtle)_86%,transparent)] p-3.5 shadow-xs backdrop-blur-xl sm:p-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h3 className="text-sm font-semibold text-[var(--color-text)]">
-              Test a Hugging Face Model on This Rig
-            </h3>
-            <p className="mt-0.5 text-xs text-[var(--color-text-muted)]">
-              Paste a public repo ID or a specific GGUF file URL. GGUF imports compare one sequence with speculative decoding off.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              setShowPasteJson((v) => !v);
-              setHfError('');
-            }}
-            aria-expanded={showPasteJson}
-            className="min-h-[32px] cursor-pointer rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] px-2.5 py-1 text-xs font-medium text-[var(--color-text-muted)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-text)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
-          >
-            {showPasteJson ? 'Hide JSON Paste' : 'Paste config.json instead'}
-          </button>
-        </div>
-
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            void handleTestHfRepo();
-          }}
-          className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-stretch"
-        >
-          <label htmlFor={hfInputId} className="sr-only">
-            Hugging Face Repo ID or URL
-          </label>
-          <input
-            id={hfInputId}
-            type="text"
-            value={hfInput}
-            disabled={hfLoading}
-            onChange={(e) => {
-              setHfInput(e.target.value);
-              if (hfError) setHfError('');
-            }}
-            placeholder="org/model or huggingface.co URL (e.g. Qwen/Qwen3.5-35B-A3B)"
-            aria-invalid={Boolean(hfError)}
-            className="min-h-[40px] min-w-0 flex-1 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-2 font-mono text-xs text-[var(--color-text)] placeholder:text-[var(--color-text-subtle)] focus:border-[var(--color-accent)] focus:outline-none focus-visible:outline-[2px] focus-visible:outline-offset-1 focus-visible:outline-[var(--color-accent)]"
-          />
-          <button
-            type="submit"
-            disabled={hfLoading}
-            className="min-h-[40px] shrink-0 cursor-pointer rounded-[var(--radius-md)] bg-[var(--color-accent)] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[var(--color-accent-hover)] disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
-          >
-            {hfLoading ? 'Fetching Repo...' : 'Test Repo on Rig'}
-          </button>
-        </form>
-
-        <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--color-text-subtle)]">
-          <span>Try:</span>
-          {HF_EXAMPLE_REPOS.map((repo) => (
+      <details
+        className="tw-filter"
+        onToggle={(e) => {
+          if (!e.currentTarget.open) {
+            hfRequest.current++;
+            setHfLoading(false);
+          }
+        }}
+      >
+        <summary>Test a Hugging Face model or GGUF file</summary>
+        {/* Inline External Hugging Face Repo Tester */}
+        <div className="rounded-2xl border border-[var(--color-border-subtle)] bg-[color-mix(in_srgb,var(--color-bg-subtle)_86%,transparent)] p-3.5 shadow-xs backdrop-blur-xl sm:p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-semibold text-[var(--color-text)]">
+                Test a Hugging Face Model on This Rig
+              </h3>
+              <p className="mt-0.5 text-xs text-[var(--color-text-muted)]">
+                Paste a public repo ID or a specific GGUF file URL. GGUF imports compare one
+                sequence with speculative decoding off.
+              </p>
+            </div>
             <button
-              key={repo}
               type="button"
-              disabled={hfLoading}
-              onClick={() => void handleTestHfRepo(repo)}
-              className="min-h-[26px] cursor-pointer rounded-full border border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-2.5 py-0.5 font-mono text-[11px] text-[var(--color-text-muted)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-accent-text)] disabled:opacity-50 focus-visible:outline-[2px] focus-visible:outline-offset-1 focus-visible:outline-[var(--color-accent)]"
+              onClick={() => {
+                setShowPasteJson((v) => !v);
+                setHfError('');
+              }}
+              aria-expanded={showPasteJson}
+              className="min-h-[32px] cursor-pointer rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] px-2.5 py-1 text-xs font-medium text-[var(--color-text-muted)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-text)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
             >
-              {repo}
+              {showPasteJson ? 'Hide JSON Paste' : 'Paste config.json instead'}
             </button>
-          ))}
-        </div>
+          </div>
 
-        {showPasteJson && (
-          <div className="mt-3 flex flex-col gap-2 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] p-3">
-            <label htmlFor={pasteJsonId} className="text-xs font-medium text-[var(--color-text-muted)]">
-              Paste raw config.json (for gated or local models)
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void handleTestHfRepo();
+            }}
+            className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-stretch"
+          >
+            <label htmlFor={hfInputId} className="sr-only">
+              Hugging Face Repo ID or URL
             </label>
-            <textarea
-              id={pasteJsonId}
-              rows={4}
-              value={pasteJson}
-              onChange={(e) => setPasteJson(e.target.value)}
-              placeholder='{"architectures": ["Qwen3ForCausalLM"], "num_hidden_layers": 36, ...}'
-              className="w-full rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-2.5 font-mono text-xs text-[var(--color-text)] placeholder:text-[var(--color-text-subtle)] focus:border-[var(--color-accent)] focus:outline-none"
+            <input
+              id={hfInputId}
+              type="text"
+              value={hfInput}
+              disabled={hfLoading}
+              onChange={(e) => {
+                setHfChoices([]);
+                setHfInput(e.target.value);
+                if (hfError) setHfError('');
+              }}
+              placeholder="org/model or huggingface.co URL (e.g. Qwen/Qwen3.5-35B-A3B)"
+              aria-invalid={Boolean(hfError)}
+              className="min-h-[40px] min-w-0 flex-1 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-2 font-mono text-xs text-[var(--color-text)] placeholder:text-[var(--color-text-subtle)] focus:border-[var(--color-accent)] focus:outline-none focus-visible:outline-[2px] focus-visible:outline-offset-1 focus-visible:outline-[var(--color-accent)]"
             />
-            <div className="flex justify-end gap-2">
+            <button
+              type="submit"
+              disabled={hfLoading}
+              className="min-h-[40px] shrink-0 cursor-pointer rounded-[var(--radius-md)] bg-[var(--color-accent)] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[var(--color-accent-hover)] disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+            >
+              {hfLoading ? 'Fetching Repo...' : 'Test Repo on Rig'}
+            </button>
+          </form>
+
+          {hfChoices.length > 0 && (
+            <select
+              aria-label="Choose a GGUF file"
+              className="my-1 w-full min-w-0 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] p-2 text-xs"
+              value=""
+              disabled={hfLoading}
+              onChange={(e) => {
+                void handleTestHfRepo(e.target.value);
+              }}
+            >
+              <option value="" disabled>
+                Choose a GGUF file
+              </option>
+              {hfChoices.map((file) => (
+                <option key={file.url} value={file.url}>
+                  {file.filename} ({(file.fileSize / 2 ** 30).toFixed(2)} GiB)
+                </option>
+              ))}
+            </select>
+          )}
+          <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--color-text-subtle)]">
+            <span>Try:</span>
+            {HF_EXAMPLE_REPOS.map((repo) => (
               <button
-                type="button"
-                onClick={() => setShowPasteJson(false)}
-                className="min-h-[34px] cursor-pointer rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 py-1 text-xs font-medium text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
-              >
-                Cancel
-              </button>
-              <button
+                key={repo}
                 type="button"
                 disabled={hfLoading}
-                onClick={() => void handleParsePastedJson()}
-                className="min-h-[34px] cursor-pointer rounded-[var(--radius-md)] bg-[var(--color-accent)] px-3.5 py-1 text-xs font-semibold text-white hover:bg-[var(--color-accent-hover)] disabled:opacity-60"
+                onClick={() => void handleTestHfRepo(repo)}
+                className="min-h-[26px] cursor-pointer rounded-full border border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-2.5 py-0.5 font-mono text-[11px] text-[var(--color-text-muted)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-accent-text)] disabled:opacity-50 focus-visible:outline-[2px] focus-visible:outline-offset-1 focus-visible:outline-[var(--color-accent)]"
               >
-                {hfLoading ? 'Parsing...' : 'Parse and Rank'}
+                {repo}
               </button>
+            ))}
+          </div>
+
+          {showPasteJson && (
+            <div className="mt-3 flex flex-col gap-2 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] p-3">
+              <label
+                htmlFor={pasteJsonId}
+                className="text-xs font-medium text-[var(--color-text-muted)]"
+              >
+                Paste raw config.json (for gated or local models)
+              </label>
+              <textarea
+                id={pasteJsonId}
+                rows={4}
+                value={pasteJson}
+                disabled={hfLoading}
+                onChange={(e) => setPasteJson(e.target.value)}
+                placeholder='{"architectures": ["Qwen3ForCausalLM"], "num_hidden_layers": 36, ...}'
+                className="w-full rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-2.5 font-mono text-xs text-[var(--color-text)] placeholder:text-[var(--color-text-subtle)] focus:border-[var(--color-accent)] focus:outline-none"
+              />
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowPasteJson(false)}
+                  className="min-h-[34px] cursor-pointer rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 py-1 text-xs font-medium text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={hfLoading}
+                  onClick={() => void handleParsePastedJson()}
+                  className="min-h-[34px] cursor-pointer rounded-[var(--radius-md)] bg-[var(--color-accent)] px-3.5 py-1 text-xs font-semibold text-white hover:bg-[var(--color-accent-hover)] disabled:opacity-60"
+                >
+                  {hfLoading ? 'Parsing...' : 'Parse and Rank'}
+                </button>
+              </div>
             </div>
-          </div>
-        )}
+          )}
 
-        {hfError && (
-          <div
-            role="alert"
-            className="mt-3 rounded-[var(--radius-md)] border border-[var(--color-domain-6)]/50 bg-[var(--color-domain-6)]/10 px-3 py-2 text-xs text-[var(--color-domain-6)]"
-          >
-            {hfError}
-          </div>
-        )}
+          {hfError && (
+            <div
+              role="alert"
+              className="mt-3 rounded-[var(--radius-md)] border border-[var(--color-domain-6)]/50 bg-[var(--color-domain-6)]/10 px-3 py-2 text-xs text-[var(--color-domain-6)]"
+            >
+              {hfError}
+            </div>
+          )}
 
-        {/* Highlighted External HF Repo Result Banner */}
-        {highlightedExternal && (
-          <div
-            aria-live="polite"
-            className={`mt-3 rounded-[var(--radius-md)] border p-3.5 ${
-              highlightedExternal.outcome === 'vram'
-                ? 'border-[var(--color-domain-4)]/50 bg-[var(--color-tip-subtle)]'
-                : highlightedExternal.outcome === 'streaming'
-                  ? 'border-[var(--color-domain-5)]/50 bg-[var(--color-warning-subtle)]'
-                  : 'border-[var(--color-domain-6)]/50 bg-[var(--color-domain-6)]/10'
-            }`}
-          >
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="rounded bg-[var(--color-accent)] px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase text-white">
-                    HF Tested
-                  </span>
-                  <span className="truncate text-sm font-semibold text-[var(--color-text)]">
-                    {highlightedExternal.record.model.name}
-                  </span>
-                  <span className="font-mono text-xs text-[var(--color-text-muted)]">
-                    {formatParamsBadge(highlightedExternal.record.model)}
-                  </span>
-                </div>
-
-                {highlightedExternal.entry ? (
-                  <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-                    <span className="font-semibold text-[var(--color-text)]">
-                      {highlightedExternal.outcome === 'vram'
-                        ? `Bucket: ${vramTabLabel} (#${highlightedExternal.rankInBucket})`
-                        : `Bucket: Unlocked by RAM / SSD Streaming (#${highlightedExternal.rankInBucket})`}
+          {/* Highlighted External HF Repo Result Banner */}
+          {highlightedExternal && (
+            <div
+              aria-live="polite"
+              className={`mt-3 rounded-[var(--radius-md)] border p-3.5 ${
+                highlightedExternal.outcome === 'vram'
+                  ? 'border-[var(--color-domain-4)]/50 bg-[var(--color-tip-subtle)]'
+                  : highlightedExternal.outcome === 'streaming'
+                    ? 'border-[var(--color-domain-5)]/50 bg-[var(--color-warning-subtle)]'
+                    : 'border-[var(--color-domain-6)]/50 bg-[var(--color-domain-6)]/10'
+              }`}
+            >
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="rounded bg-[var(--color-accent)] px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase text-white">
+                      {highlightedExternal.record.customSpec.localOnly
+                        ? 'Local config'
+                        : 'HF Tested'}
                     </span>
-                    <span className="font-mono font-bold text-[var(--color-domain-4)]">
-                      {formatTokPerSec(highlightedExternal.entry.bestRecipe.simulation.estimatedTokPerSec)} tok/s
+                    <span className="truncate text-sm font-semibold text-[var(--color-text)]">
+                      {highlightedExternal.record.model.name}
                     </span>
-                    <span className="font-mono text-[var(--color-text-muted)]">
-                      TTFT {formatTtft(highlightedExternal.entry.bestRecipe.simulation.ttftSeconds)}
-                    </span>
-                    <span className="font-mono text-[var(--color-text-muted)]">
-                      {highlightedExternal.entry.bestRecipe.simulation.engine.shortLabel} ({highlightedExternal.entry.bestRecipe.simulation.effectiveQuantLabel})
-                    </span>
-                    <span className="font-mono text-[var(--color-text-muted)]">
-                      VRAM {round1(highlightedExternal.entry.bestRecipe.simulation.totalVramUsedGB)} GB
-                      {highlightedExternal.entry.hostUsedGB > 0.05
-                        ? ` / RAM ${round1(highlightedExternal.entry.hostUsedGB)} GB`
-                        : ''}
-                      {highlightedExternal.entry.ssdSpillGB > 0.05
-                        ? ` / SSD ${round1(highlightedExternal.entry.ssdSpillGB)} GB`
-                        : ''}
+                    <span className="font-mono text-xs text-[var(--color-text-muted)]">
+                      {formatParamsBadge(highlightedExternal.record.model)}
                     </span>
                   </div>
-                ) : (
-                  <p className="mt-1.5 text-xs text-[var(--color-text)]">
-                    {highlightedExternal.record.model.gguf
-                      ? 'No eligible llama.cpp setup was found for this GGUF. Load it onto the bench to check the hardware and context.'
-                      : `Cannot fit this rig (${rigSummaryText}) even with compact quantization and RAM/SSD streaming at ${formatContextLabel(evalContext)} context. Open in Mode 1 for exact OOM breakdown and upgrade suggestions.`}
-                  </p>
-                )}
 
-                {highlightedExternal.record.model.gguf && (
-                  <p className="mt-1.5 break-words text-xs text-[var(--color-text-muted)]">
-                    <bdi>{highlightedExternal.record.model.gguf.filename}</bdi> · revision{' '}
-                    {highlightedExternal.record.model.gguf.revision.slice(0, 8)}. Runtime memory is estimated.
+                  <p className="mt-1 break-all font-mono text-xs">
+                    {highlightedExternal.record.repoLabel}
                   </p>
-                )}
-                {highlightedExternal.record.detectedNotes.length > 0 && (
-                  <p className="mt-1.5 truncate font-mono text-[11px] text-[var(--color-text-muted)]">
-                    {highlightedExternal.record.detectedNotes.slice(0, 3).join(' | ')}
-                  </p>
-                )}
-              </div>
+                  {highlightedExternal.entry ? (
+                    <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                      <span className="font-semibold text-[var(--color-text)]">
+                        {highlightedExternal.outcome === 'vram'
+                          ? `Bucket: ${vramTabLabel} (#${highlightedExternal.rankInBucket})`
+                          : `Bucket: Needs RAM or SSD streaming (#${highlightedExternal.rankInBucket})`}
+                      </span>
+                      <span className="font-mono font-bold text-[var(--color-domain-4)]">
+                        {formatTokPerSec(
+                          highlightedExternal.entry.bestRecipe.simulation.estimatedTokPerSec,
+                        )}{' '}
+                        tok/s
+                      </span>
+                      <span className="font-mono text-[var(--color-text-muted)]">
+                        TTFT{' '}
+                        {formatTtft(highlightedExternal.entry.bestRecipe.simulation.ttftSeconds)}
+                      </span>
+                      <span className="font-mono text-[var(--color-text-muted)]">
+                        {highlightedExternal.entry.bestRecipe.simulation.engine.shortLabel} (
+                        {highlightedExternal.entry.bestRecipe.simulation.effectiveQuantLabel})
+                      </span>
+                      <span className="font-mono text-[var(--color-text-muted)]">
+                        VRAM{' '}
+                        {round1(highlightedExternal.entry.bestRecipe.simulation.totalVramUsedGB)} GB
+                        {highlightedExternal.entry.hostUsedGB > 0.05
+                          ? ` / RAM ${round1(highlightedExternal.entry.hostUsedGB)} GB`
+                          : ''}
+                        {highlightedExternal.entry.ssdSpillGB > 0.05
+                          ? ` / SSD ${round1(highlightedExternal.entry.ssdSpillGB)} GB`
+                          : ''}
+                      </span>
+                    </div>
+                  ) : (
+                    <p className="mt-1.5 text-xs text-[var(--color-text)]">
+                      {highlightedExternal.record.model.gguf
+                        ? 'No eligible llama.cpp setup was found for this GGUF. Load it onto the bench to check the hardware and context.'
+                        : `Cannot fit this rig (${rigSummaryText}) even with compact quantization and RAM/SSD streaming at ${formatContextLabel(evalContext)} context. Open in Mode 1 for exact OOM breakdown and upgrade suggestions.`}
+                    </p>
+                  )}
 
-              <div className="flex shrink-0 flex-wrap items-center gap-2">
-                {highlightedExternal.outcome !== 'unrunnable' && (
+                  {highlightedExternal.record.model.gguf && (
+                    <p className="mt-1.5 break-words text-xs text-[var(--color-text-muted)]">
+                      Runtime memory is estimated.
+                    </p>
+                  )}
+                  {highlightedExternal.record.detectedNotes.length > 0 && (
+                    <p className="mt-1.5 truncate font-mono text-[11px] text-[var(--color-text-muted)]">
+                      {highlightedExternal.record.detectedNotes.slice(0, 3).join(' | ')}
+                    </p>
+                  )}
+                </div>
+
+                <div className="flex shrink-0 flex-wrap items-center gap-2">
+                  {highlightedExternal.outcome !== 'unrunnable' && (
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab(highlightedExternal.outcome)}
+                      className="min-h-[34px] cursor-pointer rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] px-2.5 py-1 text-xs font-medium text-[var(--color-text)] hover:border-[var(--color-accent)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+                    >
+                      View results
+                    </button>
+                  )}
                   <button
                     type="button"
-                    onClick={() => setActiveTab(highlightedExternal.outcome)}
-                    className="min-h-[34px] cursor-pointer rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] px-2.5 py-1 text-xs font-medium text-[var(--color-text)] hover:border-[var(--color-accent)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+                    onClick={() =>
+                      onSelectModelForMode1(
+                        highlightedExternal.record.model,
+                        highlightedExternal.record.customSpec,
+                      )
+                    }
+                    className="min-h-[34px] cursor-pointer rounded-[var(--radius-md)] bg-[var(--color-accent)] px-3 py-1 text-xs font-semibold text-white transition-colors hover:bg-[var(--color-accent-hover)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
                   >
-                    Jump to Bucket
+                    Open in Lab -&gt;
                   </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() =>
-                    onSelectModelForMode1(
-                      highlightedExternal.record.model,
-                      highlightedExternal.record.customSpec,
-                    )
-                  }
-                  className="min-h-[34px] cursor-pointer rounded-[var(--radius-md)] bg-[var(--color-accent)] px-3 py-1 text-xs font-semibold text-white transition-colors hover:bg-[var(--color-accent-hover)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
-                >
-                  Load onto Bench -&gt;
-                </button>
-                <button
-                  type="button"
-                  aria-label="Dismiss Hugging Face result banner"
-                  onClick={() => setHighlightedExternalId(null)}
-                  className="min-h-[34px] min-w-[34px] cursor-pointer rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] px-2 text-xs text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
-                >
-                  x
-                </button>
+                  <button
+                    type="button"
+                    aria-label="Dismiss Hugging Face result banner"
+                    onClick={() => setHighlightedExternalId(null)}
+                    className="min-h-[34px] min-w-[34px] cursor-pointer rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] px-2 text-xs text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
+                  >
+                    x
+                  </button>
+                </div>
               </div>
             </div>
-          </div>
-        )}
-      </div>
-
+          )}
+        </div>
+      </details>
       {/* Disjoint 2-Tab Partition Header + Excluded Count */}
       <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
         <div
           role="tablist"
           aria-label="Model fit categories"
+          onKeyDown={(e) => {
+            if (!['ArrowLeft', 'ArrowRight', 'End', 'Home'].includes(e.key)) return;
+            e.preventDefault();
+            const first = e.key === 'Home' || (e.key !== 'End' && activeTab !== 'vram');
+            const target = document.getElementById(first ? vramTabId : streamTabId);
+            target?.click();
+            target?.focus();
+          }}
           className="grid grid-cols-1 gap-2 sm:inline-flex sm:flex-wrap"
         >
           <button
             id={vramTabId}
             type="button"
             role="tab"
+            tabIndex={activeTab === 'vram' ? 0 : -1}
             aria-selected={activeTab === 'vram'}
             aria-controls={panelId}
             onClick={() => {
@@ -789,6 +875,7 @@ export function Mode2CatalogRankerView({
             id={streamTabId}
             type="button"
             role="tab"
+            tabIndex={activeTab === 'streaming' ? 0 : -1}
             aria-selected={activeTab === 'streaming'}
             aria-controls={panelId}
             onClick={() => {
@@ -801,7 +888,7 @@ export function Mode2CatalogRankerView({
                 : 'border-[var(--color-border)] bg-[var(--color-bg-subtle)] text-[var(--color-text)] hover:border-[var(--color-domain-5)]'
             }`}
           >
-            <span>Unlocked by RAM / SSD Streaming</span>
+            <span>Needs RAM or SSD streaming</span>
             <span
               className={`rounded-full px-2 py-0.5 font-mono text-[11px] font-bold tabular-nums ${
                 activeTab === 'streaming'
@@ -818,10 +905,7 @@ export function Mode2CatalogRankerView({
 
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-2.5 py-1 font-mono text-[11px] text-[var(--color-text-muted)] tabular-nums">
-            <span
-              className="h-2 w-2 rounded-full bg-[var(--color-domain-6)]"
-              aria-hidden="true"
-            />
+            <span className="h-2 w-2 rounded-full bg-[var(--color-domain-6)]" aria-hidden="true" />
             {rankResult.unrunnableCount} excluded (cannot fit rig)
           </span>
           <span className="font-mono text-[11px] text-[var(--color-text-subtle)] tabular-nums">
@@ -879,48 +963,32 @@ export function Mode2CatalogRankerView({
           </div>
         </div>
 
-        {/* Use-Case Filter Chips */}
-        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by use case">
-          <span className="mr-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--color-text-subtle)]">
-            Use Case
-          </span>
-          {USE_CASE_CHIPS.map((chip) => {
-            const active = useCaseFilter === chip.id;
-            return (
-              <button
-                key={chip.id}
-                type="button"
-                aria-pressed={active}
-                onClick={() => setUseCaseFilter(chip.id)}
-                className={`min-h-[30px] cursor-pointer rounded-full border px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-1 focus-visible:outline-[var(--color-accent)] ${
-                  active
-                    ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
-                    : 'border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)] hover:text-[var(--color-text)]'
-                }`}
-              >
-                {chip.label}
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Min Speed & Min Context Chips */}
-        <div className="flex flex-col gap-2.5 border-t border-[var(--color-border-subtle)] pt-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Minimum decode speed">
+        <details className="tw-filter">
+          <summary>
+            Filter by use, speed or context
+            {useCaseFilter !== 'all' && ' · ' + useCaseFilter}
+            {minSpeed > 0 && ' · ' + minSpeed + '+ tok/s'}
+            {minContext > 0 && ' · ' + formatContextLabel(minContext) + '+'}
+          </summary>
+          <div
+            className="flex flex-wrap items-center gap-1.5"
+            role="group"
+            aria-label="Filter by use case"
+          >
             <span className="mr-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--color-text-subtle)]">
-              Min Speed
+              Use Case
             </span>
-            {MIN_SPEED_CHIPS.map((chip) => {
-              const active = minSpeed === chip.value;
+            {USE_CASE_CHIPS.map((chip) => {
+              const active = useCaseFilter === chip.id;
               return (
                 <button
-                  key={chip.value}
+                  key={chip.id}
                   type="button"
                   aria-pressed={active}
-                  onClick={() => setMinSpeed(chip.value)}
-                  className={`min-h-[30px] cursor-pointer rounded-[var(--radius-sm)] border px-2.5 py-1 font-mono text-[11px] font-medium transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-1 focus-visible:outline-[var(--color-accent)] ${
+                  onClick={() => setUseCaseFilter(chip.id)}
+                  className={`min-h-[30px] cursor-pointer rounded-full border px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-1 focus-visible:outline-[var(--color-accent)] ${
                     active
-                      ? 'border-[var(--color-accent)] bg-[var(--color-accent-subtle)] text-[var(--color-accent-text)]'
+                      ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
                       : 'border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)] hover:text-[var(--color-text)]'
                   }`}
                 >
@@ -930,32 +998,67 @@ export function Mode2CatalogRankerView({
             })}
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Minimum safe context length">
-            <span className="mr-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--color-text-subtle)]">
-              Min Context
-            </span>
-            {MIN_CONTEXT_CHIPS.map((chip) => {
-              const active = minContext === chip.value;
-              const label =
-                chip.value === 0 ? `Lab (${formatContextLabel(targetContext)})` : chip.label;
-              return (
-                <button
-                  key={chip.value}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => setMinContext(chip.value)}
-                  className={`min-h-[30px] cursor-pointer rounded-[var(--radius-sm)] border px-2.5 py-1 font-mono text-[11px] font-medium transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-1 focus-visible:outline-[var(--color-accent)] ${
-                    active
-                      ? 'border-[var(--color-accent)] bg-[var(--color-accent-subtle)] text-[var(--color-accent-text)]'
-                      : 'border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)] hover:text-[var(--color-text)]'
-                  }`}
-                >
-                  {label}
-                </button>
-              );
-            })}
+          {/* Min Speed & Min Context Chips */}
+          <div className="flex flex-col gap-2.5 border-t border-[var(--color-border-subtle)] pt-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+            <div
+              className="flex flex-wrap items-center gap-1.5"
+              role="group"
+              aria-label="Minimum decode speed"
+            >
+              <span className="mr-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--color-text-subtle)]">
+                Min Speed
+              </span>
+              {MIN_SPEED_CHIPS.map((chip) => {
+                const active = minSpeed === chip.value;
+                return (
+                  <button
+                    key={chip.value}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setMinSpeed(chip.value)}
+                    className={`min-h-[30px] cursor-pointer rounded-[var(--radius-sm)] border px-2.5 py-1 font-mono text-[11px] font-medium transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-1 focus-visible:outline-[var(--color-accent)] ${
+                      active
+                        ? 'border-[var(--color-accent)] bg-[var(--color-accent-subtle)] text-[var(--color-accent-text)]'
+                        : 'border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)] hover:text-[var(--color-text)]'
+                    }`}
+                  >
+                    {chip.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div
+              className="flex flex-wrap items-center gap-1.5"
+              role="group"
+              aria-label="Minimum safe context length"
+            >
+              <span className="mr-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--color-text-subtle)]">
+                Min Context
+              </span>
+              {MIN_CONTEXT_CHIPS.map((chip) => {
+                const active = minContext === chip.value;
+                const label =
+                  chip.value === 0 ? `Lab (${formatContextLabel(targetContext)})` : chip.label;
+                return (
+                  <button
+                    key={chip.value}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setMinContext(chip.value)}
+                    className={`min-h-[30px] cursor-pointer rounded-[var(--radius-sm)] border px-2.5 py-1 font-mono text-[11px] font-medium transition-colors focus-visible:outline-[2px] focus-visible:outline-offset-1 focus-visible:outline-[var(--color-accent)] ${
+                      active
+                        ? 'border-[var(--color-accent)] bg-[var(--color-accent-subtle)] text-[var(--color-accent-text)]'
+                        : 'border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)] hover:text-[var(--color-text)]'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
-        </div>
+        </details>
       </div>
 
       {/* Live Status Strip */}
@@ -964,14 +1067,15 @@ export function Mode2CatalogRankerView({
         className="flex flex-wrap items-center justify-between gap-2 px-0.5 text-xs text-[var(--color-text-muted)]"
       >
         <span>
-          Showing <strong className="font-mono text-[var(--color-text)]">{visibleEntries.length}</strong> of{' '}
+          Showing{' '}
+          <strong className="font-mono text-[var(--color-text)]">{visibleEntries.length}</strong> of{' '}
           <strong className="font-mono text-[var(--color-text)]">{activeEntries.length}</strong>{' '}
           {activeTab === 'vram' ? 'resident models' : 'RAM / SSD streamed models'} on{' '}
           <span className="font-mono text-[var(--color-text)]">{rigSummaryText}</span>.
         </span>
         {activeTab === 'streaming' && (
           <span className="text-[11px] text-[var(--color-text-subtle)]">
-            Disjoint from VRAM tab: only models that require Host RAM or SSD streaming appear here.
+            These setups move some weights to RAM or storage.
           </span>
         )}
       </div>
@@ -1062,7 +1166,7 @@ export function Mode2CatalogRankerView({
                     const sim = entry.bestRecipe.simulation;
                     const tier = formatTierMeta(entry.model.capabilityTier);
                     const specTag = formatSpecBadge(entry);
-                    const customSpec = customSpecsById.get(entry.model.id);
+                    const record = recordsById.get(entry.model.id);
                     const isHighlighted = entry.model.id === highlightedExternalId;
 
                     return (
@@ -1077,14 +1181,19 @@ export function Mode2CatalogRankerView({
                         </td>
                         <td className="max-w-[270px] py-3 px-2.5 align-top">
                           <div className="flex flex-wrap items-center gap-1.5">
-                            {customSpec && (
+                            {record && (
                               <span className="rounded bg-[var(--color-accent)] px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase text-white">
-                                HF
+                                {record.customSpec.localOnly ? 'Local' : 'HF'}
                               </span>
                             )}
                             <span className="font-semibold text-[var(--color-text)]">
                               {entry.model.name}
                             </span>
+                            {record && (
+                              <bdi className="w-full break-all font-mono text-[11px]">
+                                {record.repoLabel}
+                              </bdi>
+                            )}
                             <span
                               className={`rounded-full border px-1.5 py-0.5 text-[10px] font-semibold ${tier.className}`}
                             >
@@ -1133,7 +1242,9 @@ export function Mode2CatalogRankerView({
                           )}
                         </td>
                         <td className="py-3 px-2.5 text-right align-top font-mono tabular-nums">
-                          <div className={`text-sm font-bold ${speedColorClass(sim.estimatedTokPerSec)}`}>
+                          <div
+                            className={`text-sm font-bold ${speedColorClass(sim.estimatedTokPerSec)}`}
+                          >
                             {formatTokPerSec(sim.estimatedTokPerSec)}{' '}
                             <span className="text-[10px] font-normal text-[var(--color-text-subtle)]">
                               tok/s
@@ -1145,11 +1256,13 @@ export function Mode2CatalogRankerView({
                         </td>
                         <td className="py-3 px-2.5 text-right align-top font-mono text-[11px] tabular-nums">
                           <div className="text-[var(--color-text)]">
-                            {sim.topology.isCpuOnlyRig ? 'RAM' : 'VRAM'} {round1(sim.totalVramUsedGB)} GB
+                            {sim.topology.isCpuOnlyRig ? 'RAM' : 'VRAM'}{' '}
+                            {round1(sim.totalVramUsedGB)} GB
                           </div>
                           {!sim.topology.isCpuOnlyRig && (
                             <div className="mt-0.5 text-[var(--color-text-muted)]">
-                              RAM {entry.hostUsedGB > 0.05 ? `${round1(entry.hostUsedGB)} GB` : '0 GB'}
+                              RAM{' '}
+                              {entry.hostUsedGB > 0.05 ? `${round1(entry.hostUsedGB)} GB` : '0 GB'}
                             </div>
                           )}
                           {entry.ssdSpillGB > 0.05 && (
@@ -1166,7 +1279,9 @@ export function Mode2CatalogRankerView({
                             <span className="font-bold text-[var(--color-text)]">
                               {entry.utilityScore.toFixed(1)}
                             </span>
-                            <span className="text-[10px] text-[var(--color-text-subtle)]">/100</span>
+                            <span className="text-[10px] text-[var(--color-text-subtle)]">
+                              /100
+                            </span>
                           </div>
                           <div
                             className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--color-bg-overlay)]"
@@ -1174,17 +1289,19 @@ export function Mode2CatalogRankerView({
                           >
                             <div
                               className={`h-full rounded-full ${utilityBarColor(entry.utilityScore)}`}
-                              style={{ width: `${Math.max(4, Math.min(100, entry.utilityScore))}%` }}
+                              style={{
+                                width: `${Math.max(4, Math.min(100, entry.utilityScore))}%`,
+                              }}
                             />
                           </div>
                         </td>
                         <td className="py-3 pl-2.5 pr-3.5 text-right align-top">
                           <button
                             type="button"
-                            onClick={() => onSelectModelForMode1(entry.model, customSpec)}
+                            onClick={() => onSelectModelForMode1(entry.model, record?.customSpec)}
                             className="min-h-[34px] cursor-pointer whitespace-nowrap rounded-[var(--radius-md)] border border-[var(--color-accent)]/60 bg-[var(--color-accent-subtle)] px-2.5 py-1 text-xs font-semibold text-[var(--color-accent-text)] transition-colors hover:bg-[var(--color-accent)] hover:text-white focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
                           >
-                            Load onto Bench -&gt;
+                            Open in Lab -&gt;
                           </button>
                         </td>
                       </tr>
@@ -1200,7 +1317,7 @@ export function Mode2CatalogRankerView({
                 const sim = entry.bestRecipe.simulation;
                 const tier = formatTierMeta(entry.model.capabilityTier);
                 const specTag = formatSpecBadge(entry);
-                const customSpec = customSpecsById.get(entry.model.id);
+                const record = recordsById.get(entry.model.id);
                 const isHighlighted = entry.model.id === highlightedExternalId;
 
                 return (
@@ -1218,14 +1335,19 @@ export function Mode2CatalogRankerView({
                           <span className="font-mono text-[11px] font-bold text-[var(--color-text-subtle)] tabular-nums">
                             #{idx + 1}
                           </span>
-                          {customSpec && (
+                          {record && (
                             <span className="rounded bg-[var(--color-accent)] px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase text-white">
-                              HF
+                              {record.customSpec.localOnly ? 'Local' : 'HF'}
                             </span>
                           )}
                           <h4 className="break-words text-sm font-semibold text-[var(--color-text)]">
                             {entry.model.name}
                           </h4>
+                          {record && (
+                            <bdi className="w-full break-all font-mono text-[11px]">
+                              {record.repoLabel}
+                            </bdi>
+                          )}
                         </div>
                         <div className="mt-1 flex flex-wrap items-center gap-1.5">
                           <span
@@ -1250,7 +1372,9 @@ export function Mode2CatalogRankerView({
                       <div className="shrink-0 text-right">
                         <div className="font-mono text-xs font-bold text-[var(--color-text)] tabular-nums">
                           {entry.utilityScore.toFixed(1)}
-                          <span className="text-[10px] font-normal text-[var(--color-text-subtle)]">/100</span>
+                          <span className="text-[10px] font-normal text-[var(--color-text-subtle)]">
+                            /100
+                          </span>
                         </div>
                         <div
                           className="mt-1 h-1.5 w-14 overflow-hidden rounded-full bg-[var(--color-bg-overlay)]"
@@ -1295,7 +1419,8 @@ export function Mode2CatalogRankerView({
                           Memory Split
                         </span>
                         <span className="block text-[11px] text-[var(--color-text)]">
-                          {sim.topology.isCpuOnlyRig ? 'RAM' : 'VRAM'} {round1(sim.totalVramUsedGB)} GB
+                          {sim.topology.isCpuOnlyRig ? 'RAM' : 'VRAM'} {round1(sim.totalVramUsedGB)}{' '}
+                          GB
                         </span>
                         {!sim.topology.isCpuOnlyRig && (
                           <span className="block text-[11px] text-[var(--color-text-muted)]">
@@ -1328,10 +1453,10 @@ export function Mode2CatalogRankerView({
 
                     <button
                       type="button"
-                      onClick={() => onSelectModelForMode1(entry.model, customSpec)}
+                      onClick={() => onSelectModelForMode1(entry.model, record?.customSpec)}
                       className="min-h-[40px] w-full cursor-pointer rounded-[var(--radius-md)] border border-[var(--color-accent)]/60 bg-[var(--color-accent-subtle)] px-3 py-2 text-xs font-semibold text-[var(--color-accent-text)] transition-colors hover:bg-[var(--color-accent)] hover:text-white focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
                     >
-                      Load onto Bench -&gt;
+                      Open in Lab -&gt;
                     </button>
                   </article>
                 );

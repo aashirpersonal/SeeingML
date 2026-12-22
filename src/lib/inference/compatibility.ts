@@ -103,3 +103,20 @@ export function modelIssue(engineId: string, isMoE: boolean): string | null {
   }
   return null;
 }
+
+/** Check native precision on the devices actually running the workload. A
+ * software fallback has no verified performance or launch profile here. */
+export function precisionIssue(
+  devices: { supportsFp8: boolean; supportsNvfp4: boolean; supportsMxfp4: boolean },
+  weights: string,
+  kv?: string,
+  native?: string,
+) {
+  if (weights === 'nvfp4' && !devices.supportsNvfp4)
+    return 'NVFP4 needs native support on every participating GPU. Choose another weight format.';
+  if ((weights === 'fp8' || kv === 'fp8') && !devices.supportsFp8)
+    return 'FP8 support is unverified on this device selection. Choose another weight or cache format.';
+  if (weights === 'mxfp4' && !devices.supportsMxfp4 && native !== 'mxfp4')
+    return 'Choose an MXFP4 checkpoint or a device with native MXFP4 support.';
+  return null;
+}

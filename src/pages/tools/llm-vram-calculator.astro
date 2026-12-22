@@ -1,4 +1,5 @@
 ---
+import ToolFrame from "@components/tools/ToolFrame.astro";
 // Copyright (c) 2026 Muhammad Aashir Irshad (SeeingML). All Rights Reserved.
 // Proprietary & excluded from the MIT License. See LICENSE-TOOLS for terms.
 // Unauthorized copying, redistribution, or derivative use is prohibited.
@@ -106,38 +107,13 @@ const CAPABILITY_PILLARS = [
   keywords={[...tool.seo.keywords]}
   jsonLd={pageJsonLd}
 >
-  <div class="mx-auto max-w-7xl px-[var(--spacing-page)] pb-24 pt-6 lg:px-[var(--spacing-page-lg)]">
-    <!-- Compact Breadcrumb + Header so Controls and Sticky Tank Both Fit Above the Fold -->
-    <nav aria-label="Breadcrumb" class="mb-2.5 flex items-center gap-2 text-xs text-[var(--color-text-muted)]">
-      <a href="/" class="no-underline transition-colors hover:text-[var(--color-text)]">Home</a>
-      <span aria-hidden="true">/</span>
-      <a href="/tools/" class="no-underline transition-colors hover:text-[var(--color-text)]">Tools</a>
-      <span aria-hidden="true">/</span>
-      <span class="font-medium text-[var(--color-text)]">LLM VRAM Calculator</span>
-    </nav>
-
-    <header class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-      <div class="max-w-3xl">
-        <h1 class="text-[var(--color-text)]">LLM VRAM Calculator, KV Cache &amp; GPU Planner</h1>
-        <p class="mt-1 text-sm leading-relaxed text-[var(--color-text-muted)]">
-          Pick from {MODEL_COUNT_LABEL} curated 2026 models (or import any Hugging Face repo) across {GPU_COUNT} GPUs, Macs, CPUs &amp; clusters to size exact VRAM, CPU RAM, context cliffs, speed, and run commands.
-        </p>
-      </div>
-      <a
-        href="/tools/llm-rig-lab/"
-        class="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 self-start rounded-[var(--radius-md)] border border-[var(--color-domain-5)]/50 bg-[var(--color-bg-subtle)] px-3.5 py-1.5 text-xs font-semibold text-[var(--color-domain-5)] no-underline transition-colors hover:border-[var(--color-domain-5)] hover:bg-[var(--color-bg-elevated)] sm:self-end"
-      >
-        <span>Mixed GPU Rig or VPS vs Buy? Open LLM Simulation Lab →</span>
-      </a>
-    </header>
-
-    <!-- Live Flagship Interactive Tool (2-Column Sticky Workbench on Desktop) -->
+  <ToolFrame tool="calc">
     <LlmVramCalculator client:load />
-
+    <div slot="reference">
     <!-- Plain-English Visual Explainers (Beginner-Friendly & SEO Rich) -->
     <section
       aria-labelledby="how-vram-works-heading"
-      class="mt-16 border-t border-[var(--color-border-subtle)] pt-12"
+      class="pt-6"
     >
       <div class="max-w-3xl">
         <span class="text-xs font-semibold uppercase tracking-widest text-[var(--color-accent-text)]">
@@ -462,5 +438,6 @@ const CAPABILITY_PILLARS = [
         </div>
       </div>
     </section>
-  </div>
+    </div>
+  </ToolFrame>
 </BaseLayout>

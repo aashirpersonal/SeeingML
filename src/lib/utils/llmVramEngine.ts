@@ -34,7 +34,7 @@ export { kvElementsPerTokenPerLayer, type AttentionType, type KvPrecisionId } fr
 import { estimateWeights, validGgufLayerTotals, type WeightBuckets } from '../inference/weights';
 export type { WeightBuckets } from '../inference/weights';
 import { evaluateHostMemory, splitContextLimit, type HostMemory } from '../inference/hostMemory';
-import { boardIssue, ggufIssue, formatIssue, HYPOTHETICAL_KV_SPLIT, modelIssue, placementIssue, unavailableCommand } from '../inference/compatibility';
+import { boardIssue, ggufIssue, precisionIssue, formatIssue, HYPOTHETICAL_KV_SPLIT, modelIssue, placementIssue, unavailableCommand } from '../inference/compatibility';
 import { estimateWorkspaceBytes } from '../inference/workspace';
 import {
   MODEL_AUDIT_OVERLAY,
@@ -243,6 +243,8 @@ export function getInterconnectSpec(id: Exclude<ClusterInterconnectId, 'auto'>):
 export interface CustomModelSpec {
   readonly name: string;
   readonly hfRepoId?: string;
+  readonly hfRevision?: string;
+  readonly sourceKind?: 'hub-config' | 'pasted-config' | 'edited' | 'gguf';
   readonly gguf?: import('../inference/ggufModel').GgufInventory;
   readonly localOnly?: boolean;
   readonly totalParamsB: number;
@@ -1188,6 +1190,8 @@ export function resolveModel(modelId: string, custom: CustomModelSpec): ModelPre
     shortName: label.length > 26 ? `${label.slice(0, 24)}...` : label,
     family: 'Custom / Hugging Face',
     hfRepoId: custom.hfRepoId,
+    hfRevision: custom.hfRevision,
+    sourceKind: custom.sourceKind,
     gguf: custom.gguf,
     totalParamsB: custom.gguf ? totalParamsB : round2(totalParamsB),
     activeParamsB: custom.gguf ? activeParamsB : round2(activeParamsB),
@@ -4322,7 +4326,7 @@ function calculateVramBreakdownInternal(
     ? null
     : !engine.supportedVendors.includes(gpu.vendor) || (engine.requiresDiscreteGpu && gpu.isUnified)
       ? `${engine.shortLabel} has no supported configuration for this hardware.`
-      : strataUnsupportedReason ?? formatIssue(
+      : strataUnsupportedReason ?? precisionIssue(gpu, state.quantId, state.kvPrecisionId, model.nativeQuantId) ?? formatIssue(
           engine, getLabQuantFormat(state.quantId), state.kvPrecisionId, model.nativeQuantId,
         );
   const hypothetical = state.mode === 'inference' && state.runtime === 'llamacpp' &&
@@ -4798,6 +4802,7 @@ function calculateVramBreakdownInternal(
   else if (model.gguf && unsupportedReason) verdict = unsupportedReason;
   else if (boardError) verdict = boardError;
   const runCmd = unsupportedReason ? unavailableCommand(unsupportedReason)
+    : model.sourceKind && !model.gguf ? unavailableCommand('Import a specific weight file for a launch command.')
     : concurrent && status === 'oom' ? serverMemoryFailure
     : devicePlan?.moe && status === 'oom' ? moeMemoryFailure
     : buildRunCommand(

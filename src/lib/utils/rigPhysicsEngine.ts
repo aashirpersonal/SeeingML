@@ -26,7 +26,7 @@ import { llamaParallelIssue, llamaCacheLength, llamaRequestLength } from '../inf
 import { llamaFrontend, serverMemoryFailure, moeMemoryFailure, fixedLlamaFlags, llamaCacheFlags, llamaExecutionFlag, fixedLlamaModel, llamaModelArgs } from './llamaLaunch';
 import { estimateCacheBytes, uniformAttention } from '../inference/cache';
 import { evaluateHostMemory, splitContextLimit, type HostMemory } from '../inference/hostMemory';
-import { boardIssue, ggufIssue, formatIssue, HYPOTHETICAL_KV_SPLIT, modelIssue, placementIssue, unavailableCommand } from '../inference/compatibility';
+import { boardIssue, ggufIssue, precisionIssue, formatIssue, HYPOTHETICAL_KV_SPLIT, modelIssue, placementIssue, unavailableCommand } from '../inference/compatibility';
 import { estimateWorkspaceBytes } from '../inference/workspace';
 import {
   CLUSTER_INTERCONNECTS,
@@ -4075,7 +4075,9 @@ export function simulateRigRun(
      (topology.activeGpuSlots.length > 1 && resolvedOffloadMode === 'layer_offload'))
     ? 'Use a supported discrete GPU split for this GGUF file.' : null);
   if (splitIssue) warnings.push(splitIssue);
-  const unsupportedReason = unsupportedFormat ?? splitIssue ?? placementError ?? rankError ?? (hypothetical ? HYPOTHETICAL_KV_SPLIT : null) ?? (
+  const precisionError = precisionIssue(usedPrecision, config.quantId, config.kvPrecisionId, model.nativeQuantId);
+  if (precisionError) warnings.push(precisionError);
+  const unsupportedReason = unsupportedFormat ?? splitIssue ?? placementError ?? rankError ?? precisionError ?? (hypothetical ? HYPOTHETICAL_KV_SPLIT : null) ?? (
     !subsetEligibility.eligible || (usedSlots.length > 1 && !subsetEligibility.fullMultiGpuSpanEligible)
       ? subsetEligibility.reasons[0] ?? 'The runtime cannot use the selected devices.'
       : null
@@ -4088,19 +4090,6 @@ export function simulateRigRun(
   } else if (topology.isMixedVendor && excludedSlots.length === 0 && !fullRigEligibility.fullMultiGpuSpanEligible) {
     for (const r of fullRigEligibility.reasons) {
       if (!warnings.includes(r)) warnings.push(r);
-    }
-  }
-
-  // Hardware precision warnings for the selected quant on the used GPU subset
-  if (usedSlots.length > 0) {
-    if (config.quantId === 'nvfp4' && !usedPrecision.supportsNvfp4) {
-      warnings.push(
-        `NVFP4 selected without Blackwell FP4 Tensor Cores across all active GPUs; falls back to software dequantization.`,
-      );
-    } else if (config.quantId === 'fp8' && !usedPrecision.supportsFp8) {
-      warnings.push(
-        `FP8 selected without native FP8 Tensor Cores across all active GPUs; falls back to software dequantization.`,
-      );
     }
   }
 
@@ -4599,6 +4588,7 @@ export function simulateRigRun(
   const launchConfig = concurrent || cpuLlama || singleLlama || devicePlan?.kind === 'layer'
     ? { ...config, contextLength, batchSize } : config;
   const cli = unsupportedReason ? unavailableCommand(unsupportedReason)
+    : model.sourceKind && !model.gguf ? unavailableCommand('Import a specific weight file for a launch command.')
     : concurrent && status === 'oom' ? serverMemoryFailure
     : devicePlan?.moe && status === 'oom' ? moeMemoryFailure
     : buildRigCliCommand({

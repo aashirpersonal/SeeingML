@@ -3,6 +3,7 @@
 // Unauthorized copying, redistribution, or derivative use is prohibited.
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import type { HfGgufChoice } from '@lib/utils/hfGguf';
 import {
   CLUSTER_INTERCONNECTS,
   CPU_FAMILIES,
@@ -30,11 +31,14 @@ import {
   type RigSpec,
 } from '@lib/utils/rigPhysicsEngine';
 import type { HfParseResult } from '@lib/utils/hfConfigParser';
+import { ToolIcon } from '../ToolControls';
+import './RigSetupWizard.css';
 import type { SnappedPartsState } from './RigWorkbenchCanvas';
 
 export type SetupStep = 1 | 2 | 3 | 4;
 
 export interface RigSetupWizardProps {
+  readonly hardwareOnly?: boolean;
   readonly step: SetupStep;
   readonly onStepChange: (step: SetupStep) => void;
   readonly rig: RigSpec;
@@ -64,31 +68,60 @@ interface GpuSlotGroup {
 const MAX_GPU_SLOTS = 8;
 const UNIFIED_CLUSTER_LINKS = CLUSTER_INTERCONNECTS.filter((c) => c.id !== 'nvlink');
 
-const WIZARD_STYLES = `
-@keyframes wiz-slide-next {
-  0% { opacity: 0; transform: translateX(12px); }
-  100% { opacity: 1; transform: translateX(0); }
+const PLATFORMS = [
+  { id: 'windows', title: 'Windows PC', detail: 'Desktop or laptop' },
+  { id: 'mac', title: 'Mac', detail: 'Apple silicon' },
+  { id: 'linux', title: 'Linux', detail: 'Desktop or server' },
+  { id: 'aibox', title: 'AI box', detail: 'DGX Spark, Strix Halo' },
+] as const;
+
+function MachineIcon({ platform }: { platform: Exclude<SystemCategory, 'pick'> }) {
+  return (
+    <svg
+      width="50"
+      height="36"
+      viewBox="0 0 50 36"
+      stroke="currentColor"
+      fill="none"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {platform === 'windows' && (
+        <>
+          <rect x="2" y="6" width="32" height="21" rx="2" fill="var(--color-accent-subtle)" />
+          <path d="M2 22h32M13 32h10m-7-5-1 5m5-5 1 5" />
+          <rect x="38" y="3" width="10" height="29" rx="2" />
+          <path d="M41 7h4m-4 3h4m-2 17v1" />
+        </>
+      )}
+      {platform === 'mac' && (
+        <>
+          <rect x="6" y="5" width="38" height="24" rx="2.5" fill="var(--color-accent-subtle)" />
+          <path d="M21 5v2h8V5M2 29h46l-3 3H5z" />
+          <path d="M11 23c9 1 11-11 27-9m-21 9c6-1 11-7 21-5" />
+        </>
+      )}
+      {platform === 'linux' && (
+        <>
+          {[4, 20].map((y) => (
+            <g key={y} transform={`translate(0 ${y})`}>
+              <rect x="4" width="42" height="12" rx="2.5" fill="var(--color-accent-subtle)" />
+              <path d="M10 4v4m4-4v4m4-4v4m4-4v4m13-2h.1M40 6h.1" strokeWidth="2" />
+            </g>
+          ))}
+        </>
+      )}
+      {platform === 'aibox' && (
+        <>
+          <path d="m4 12 13-8h28L33 12z" fill="var(--color-accent-subtle)" />
+          <path d="M4 12v18h29l12-8V4M33 12v18m5-15v8m3-10v8M9 18h14M9 21h14M9 24h14m5 0h.1" />
+        </>
+      )}
+    </svg>
+  );
 }
-@keyframes wiz-slide-prev {
-  0% { opacity: 0; transform: translateX(-12px); }
-  100% { opacity: 1; transform: translateX(0); }
-}
-@keyframes wiz-pop-in {
-  0% { opacity: 0; transform: translateY(5px) scale(0.985); }
-  100% { opacity: 1; transform: translateY(0) scale(1); }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .wiz-panel-next {
-    animation: wiz-slide-next 210ms cubic-bezier(0.22, 1, 0.36, 1) both;
-  }
-  .wiz-panel-prev {
-    animation: wiz-slide-prev 210ms cubic-bezier(0.22, 1, 0.36, 1) both;
-  }
-  .wiz-pop {
-    animation: wiz-pop-in 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
-  }
-}
-`;
 
 const APPLE_CHIP_ORDER: readonly string[] = [
   'M4',
@@ -174,10 +207,12 @@ const CPU_EXTRA_KEYWORDS: Readonly<Record<CpuFamilyId, string>> = {
     'intel core i3 i5 i7 i9 12th 13th 14th 12400 12600 12700 12900 13400 13600 13700 13900 14400 14600 14700 14900 ultra 5 7 9 ddr5 ddr4',
   older_pc:
     'older pre-2020 intel core i3 i5 i7 i9 4790k 6700k 7700k 8700k 9900k 10700k 11700k amd ryzen 1000 2000 fx xeon e5 ddr3 ddr4',
-  mini_pc_low_power: 'intel n95 n100 n150 n200 n305 mini pc ultrabook budget low power celeron pentium',
+  mini_pc_low_power:
+    'intel n95 n100 n150 n200 n305 mini pc ultrabook budget low power celeron pentium',
   workstation_hedt:
     'amd threadripper intel xeon w workstation hedt 7960x 7970x 7980x 7995wx 9980x ddr5',
-  amd_epyc_server: 'amd epyc server milan genoa turin rome 7763 9654 9754 9655 dual socket ddr5 ddr4',
+  amd_epyc_server:
+    'amd epyc server milan genoa turin rome 7763 9654 9754 9655 dual socket ddr5 ddr4',
   intel_xeon_server:
     'intel xeon server sapphire emerald granite rapids platinum gold amx dual socket ddr5',
 };
@@ -224,7 +259,11 @@ function compactNorm(str: string): string {
 }
 
 function splitSearchTokens(raw: string): string[] {
-  const base = raw.trim().toLowerCase().split(/[\s/_,-]+/).filter(Boolean);
+  const base = raw
+    .trim()
+    .toLowerCase()
+    .split(/[\s/_,-]+/)
+    .filter(Boolean);
   const out: string[] = [];
   for (const tok of base) {
     const parts = tok.split(/(?<=[a-z])(?=\d)/).filter(Boolean);
@@ -342,7 +381,8 @@ function SearchIcon() {
 }
 
 export function RigSetupWizard({
-  step,
+  step: requestedStep,
+  hardwareOnly = false,
   onStepChange,
   rig,
   onChangeRig,
@@ -372,38 +412,32 @@ export function RigSetupWizard({
   const [showRamAdvanced, setShowRamAdvanced] = useState(false);
 
   const [modelQuery, setModelQuery] = useState('');
+  const pasteJsonId = useId();
   const [showHfImport, setShowHfImport] = useState(false);
   const [hfInput, setHfInput] = useState('');
   const [showPasteJson, setShowPasteJson] = useState(false);
   const [pasteJson, setPasteJson] = useState('');
+  const [hfChoices, setHfChoices] = useState<readonly HfGgufChoice[]>([]);
   const [hfLoading, setHfLoading] = useState(false);
   const [hfError, setHfError] = useState('');
   const [hfEstimate, setHfEstimate] = useState<HfParseResult>();
 
-  // Track transition direction cleanly for smooth slide+fade animations
-  const prevNavRef = useRef<{ step: SetupStep; cat: SystemCategory }>({
-    step,
-    cat: systemCategory,
-  });
-  const [slideDir, setSlideDir] = useState<'next' | 'prev'>('next');
-
-  useEffect(() => {
-    const prev = prevNavRef.current;
-    if (prev.step !== step) {
-      setSlideDir(step >= prev.step ? 'next' : 'prev');
-    } else if (prev.cat !== systemCategory) {
-      setSlideDir(systemCategory === 'pick' ? 'prev' : 'next');
-    }
-    prevNavRef.current = { step, cat: systemCategory };
-  }, [step, systemCategory]);
-
   const liveTopology = useMemo(() => resolveRigTopology(rig), [rig]);
 
   const isUnifiedRig =
-    rig.gpus.length >= 1 &&
-    rig.gpus.every((g) => Boolean(getGpuPreset(g.gpuId).isUnified));
+    rig.gpus.length >= 1 && rig.gpus.every((g) => Boolean(getGpuPreset(g.gpuId).isUnified));
+  const step = hardwareOnly && requestedStep === 4 ? (isUnifiedRig ? 1 : 3) : requestedStep;
   const isUnifiedFlow =
-    systemCategory === 'mac' || systemCategory === 'aibox' || isUnifiedRig;
+    step === 1 ? systemCategory === 'mac' || systemCategory === 'aibox' : isUnifiedRig;
+
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const screenKey = step === 1 ? systemCategory : String(step);
+  const previousScreen = useRef(screenKey);
+  useEffect(() => {
+    if (previousScreen.current === screenKey) return;
+    previousScreen.current = screenKey;
+    headingRef.current?.focus();
+  }, [screenKey]);
   const activeUnifiedPreset: GpuPreset | null =
     isUnifiedRig && snapped.gpus ? getGpuPreset(rig.gpus[0].gpuId) : null;
   const unifiedNodeCount = isUnifiedRig ? rig.gpus.length : 1;
@@ -413,10 +447,7 @@ export function RigSetupWizard({
       : (activeUnifiedPreset?.defaultInterconnect ??
         (activeUnifiedPreset?.isAppleSilicon ? 'tb5_120g' : 'nic_200g'));
 
-  const applePresets = useMemo(
-    () => GPU_PRESETS.filter((g) => Boolean(g.isAppleSilicon)),
-    [],
-  );
+  const applePresets = useMemo(() => GPU_PRESETS.filter((g) => Boolean(g.isAppleSilicon)), []);
 
   const aiBoxPresets = useMemo(
     () =>
@@ -471,8 +502,7 @@ export function RigSetupWizard({
   }, [cpuQuery]);
 
   const visibleCpuFamilyIds = useMemo(() => {
-    const baseList =
-      systemCategory === 'linux' ? LINUX_CPU_FAMILY_IDS : WINDOWS_CPU_FAMILY_IDS;
+    const baseList = systemCategory === 'linux' ? LINUX_CPU_FAMILY_IDS : WINDOWS_CPU_FAMILY_IDS;
     const trimmed = cpuQuery.trim();
     if (!trimmed) return baseList;
     const matched = CPU_FAMILIES.filter((fam) => {
@@ -555,10 +585,7 @@ export function RigSetupWizard({
 
   const totalSelectedVramGB = useMemo(
     () =>
-      groupedGpuSlots.reduce(
-        (sum, grp) => sum + grp.effectiveVramGB * grp.slotIndices.length,
-        0,
-      ),
+      groupedGpuSlots.reduce((sum, grp) => sum + grp.effectiveVramGB * grp.slotIndices.length, 0),
     [groupedGpuSlots],
   );
 
@@ -620,7 +647,6 @@ export function RigSetupWizard({
     chip: GpuPreset,
     qty: number,
     interconnect?: ClusterInterconnectId,
-    advanceToModel = false,
   ) => {
     const clampedQty = Math.max(1, Math.min(MAX_GPU_SLOTS, qty));
     onChangeMatchedCpuChipLabel(null);
@@ -651,29 +677,27 @@ export function RigSetupWizard({
       ramAndStorage: true,
       model: false,
     });
-    if (advanceToModel) {
-      onStepChange(4);
-    }
   };
 
-  const handleSelectUnifiedSystem = (chip: GpuPreset, advanceToModel = false) => {
+  const handleSelectUnifiedSystem = (chip: GpuPreset) => {
+    if (chip.isAppleSilicon) setSelectedAppleChip(cleanShortChip(chip.shortName));
     const keepQty =
       isUnifiedRig &&
       snapped.gpus &&
       Boolean(activeUnifiedPreset?.isAppleSilicon) === Boolean(chip.isAppleSilicon)
         ? unifiedNodeCount
         : 1;
-    applyUnifiedCluster(chip, keepQty, undefined, advanceToModel);
+    applyUnifiedCluster(chip, keepQty);
   };
 
   const handleSetUnifiedCount = (nextQty: number) => {
     if (!activeUnifiedPreset) return;
-    applyUnifiedCluster(activeUnifiedPreset, nextQty, resolvedUnifiedLinkId, false);
+    applyUnifiedCluster(activeUnifiedPreset, nextQty, resolvedUnifiedLinkId);
   };
 
   const handleSetUnifiedLink = (ic: ClusterInterconnectId) => {
     if (!activeUnifiedPreset) return;
-    applyUnifiedCluster(activeUnifiedPreset, unifiedNodeCount, ic, false);
+    applyUnifiedCluster(activeUnifiedPreset, unifiedNodeCount, ic);
   };
 
   const applyCpuSelection = (
@@ -882,9 +906,14 @@ export function RigSetupWizard({
     onChangeSnapped({ ...snapped, ramAndStorage: true });
   };
 
+  const finishHardware = () => {
+    if (hardwareOnly) onComplete();
+    else onStepChange(4);
+  };
+
   const handleContinueFromMemory = () => {
     onChangeSnapped({ ...snapped, ramAndStorage: true });
-    onStepChange(4);
+    finishHardware();
   };
 
   // Step 4 handlers
@@ -907,49 +936,59 @@ export function RigSetupWizard({
   };
 
   // Strict dynamic import ONLY on Hugging Face submit
-  const handleHfFetch = async () => {
+  const handleHfFetch = async (raw = hfInput) => {
     setHfError('');
     setHfEstimate(undefined);
+    setHfChoices([]);
     // A closed or replaced import panel must not apply its pending response.
     const importField = document.getElementById(hfRepoId);
     setHfLoading(true);
     try {
-      const { fetchHuggingFaceConfig, validateHfRepoInput } = await import(
-        '../../../lib/utils/hfConfigParser'
-      );
-      const checked = validateHfRepoInput(hfInput);
+      const { fetchHuggingFaceConfig, validateHfRepoInput } =
+        await import('../../../lib/utils/hfConfigParser');
+      if (!importField?.isConnected) return;
+      const checked = validateHfRepoInput(raw);
       if (!checked.ok) {
         setHfError(checked.error);
         return;
       }
-      const res = await fetchHuggingFaceConfig(hfInput);
+      const res = await fetchHuggingFaceConfig(raw);
       if (!importField?.isConnected) return;
       if (res.estimateNotice) setHfEstimate(res);
       else applyHfModel(res);
     } catch (err) {
       if (!importField?.isConnected) return;
-      setHfError(
-        err instanceof Error ? err.message : 'Unable to load Hugging Face model config.',
-      );
+      if (err instanceof Error && 'choices' in err && Array.isArray(err.choices)) {
+        setHfChoices(err.choices);
+        return;
+      }
+      setHfError(err instanceof Error ? err.message : 'Unable to load Hugging Face model config.');
     } finally {
       setHfLoading(false);
     }
   };
 
   const handleHfPaste = async () => {
+    setHfChoices([]);
     setHfError('');
     setHfEstimate(undefined);
     if (!pasteJson.trim()) {
       setHfError('Paste config.json contents first.');
       return;
     }
+    const importField = document.getElementById(pasteJsonId);
+    setHfLoading(true);
     try {
       const parsed = JSON.parse(pasteJson);
       const { parseHuggingFaceConfigJson } = await import('../../../lib/utils/hfConfigParser');
-      const res = parseHuggingFaceConfigJson(parsed, hfInput || undefined);
+      if (!importField?.isConnected) return;
+      const res = parseHuggingFaceConfigJson(parsed);
       applyHfModel(res);
     } catch (err) {
+      if (!importField?.isConnected) return;
       setHfError(err instanceof Error ? err.message : 'Invalid JSON syntax.');
+    } finally {
+      setHfLoading(false);
     }
   };
 
@@ -967,7 +1006,11 @@ export function RigSetupWizard({
     onStepChange((step - 1) as SetupStep);
   };
 
-  const renderUnifiedClusterBar = (preset: GpuPreset, label: string, quickCounts: readonly number[]) => (
+  const renderUnifiedClusterBar = (
+    preset: GpuPreset,
+    label: string,
+    quickCounts: readonly number[],
+  ) => (
     <div className="wiz-pop flex flex-col gap-2.5 rounded-xl border border-[var(--color-accent)]/45 bg-[var(--color-accent-subtle)]/40 p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0">
@@ -979,7 +1022,7 @@ export function RigSetupWizard({
             {preset.vramGB * unifiedNodeCount} GB pooled unified
           </span>
         </div>
-        <div className="flex items-center gap-1">
+        <div className="flex flex-wrap items-center gap-1">
           {quickCounts.map((q) => (
             <button
               key={`u-q-${q}`}
@@ -1047,222 +1090,101 @@ export function RigSetupWizard({
 
       <button
         type="button"
-        onClick={() => onStepChange(4)}
+        onClick={finishHardware}
         className="min-h-[38px] w-full cursor-pointer rounded-xl bg-[var(--color-accent)] px-4 py-2 text-xs font-semibold text-white shadow-xs transition-all hover:brightness-110 active:scale-[0.99]"
       >
-        Continue to AI Model ({unifiedNodeCount}× {cleanShortChip(preset.shortName)}) →
+        {hardwareOnly ? 'Find models' : 'Choose a model'} <span aria-hidden="true">→</span>
       </button>
     </div>
   );
 
-  const showBackButton = step > 1 || (step === 1 && systemCategory !== 'pick');
-  const panelAnimClass = slideDir === 'next' ? 'wiz-panel-next' : 'wiz-panel-prev';
-
-  const visibleStepMeta = isUnifiedFlow
-    ? ([
-        { id: 1 as SetupStep, num: 1, label: 'System' },
-        { id: 4 as SetupStep, num: 2, label: 'Model' },
-      ] as const)
-    : FULL_STEP_META.map((m) => ({ id: m.id, num: m.id, label: m.label }));
-
-  const stepHeadingLabel = isUnifiedFlow
-    ? step === 1
-      ? 'Step 1 of 2'
-      : 'Step 2 of 2'
-    : `Step ${step} of 4`;
+  const pickingPlatform = step === 1 && systemCategory === 'pick';
+  const visibleSteps = FULL_STEP_META.filter(
+    ({ id }) => (!hardwareOnly || id !== 4) && (!isUnifiedFlow || id === 1 || id === 4),
+  );
 
   return (
-    <section
-      aria-label="Hardware setup assistant"
-      className="relative z-20 flex h-full w-full flex-col overflow-hidden rounded-2xl border border-[var(--color-border)] bg-[color-mix(in_srgb,var(--color-bg-elevated)_94%,transparent)] shadow-xl backdrop-blur-2xl"
-    >
-      <style>{WIZARD_STYLES}</style>
-
-      {/* Top Header Bar: Back + Clean Step Pills + Example Rig */}
-      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--color-border-subtle)] px-4 py-2.5">
-        <div className="flex min-w-[54px] shrink-0 items-center">
-          {showBackButton ? (
-            <button
-              type="button"
-              onClick={handleBack}
-              className="inline-flex min-h-[28px] cursor-pointer items-center gap-1 whitespace-nowrap rounded-lg px-2 py-1 text-xs font-medium text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-bg)] hover:text-[var(--color-text)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
-            >
-              <span aria-hidden="true">←</span>
-              <span>Back</span>
-            </button>
-          ) : (
-            <span className="font-mono text-[10.5px] font-semibold uppercase tracking-wider text-[var(--color-text-subtle)]">
-              Setup
-            </span>
-          )}
-        </div>
-
-        <ol aria-label="Setup progress" className="flex min-w-0 items-center gap-1">
-          {visibleStepMeta.map((item, idx) => {
-            const isCurrent = item.id === step;
-            const isDone =
-              (item.id === 1 && snapped.cpu && step > 1) ||
-              (item.id === 2 && snapped.gpus && step > 2) ||
-              (item.id === 3 && snapped.ramAndStorage && step > 3);
-            const canJump = isDone;
-            return (
-              <li key={item.id} className="flex shrink-0 items-center gap-1">
-                <button
-                  type="button"
-                  disabled={!canJump}
-                  onClick={() => {
-                    if (canJump) onStepChange(item.id);
-                  }}
-                  aria-current={isCurrent ? 'step' : undefined}
-                  className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] transition-all ${
-                    isCurrent
-                      ? 'border-[var(--color-accent)]/60 bg-[var(--color-accent-subtle)] font-semibold text-[var(--color-text)]'
-                      : isDone
-                        ? 'border-[var(--color-domain-4)]/40 bg-[var(--color-tip-subtle)] text-[var(--color-domain-4)] hover:brightness-110'
-                        : 'border-transparent text-[var(--color-text-subtle)] opacity-70'
-                  } ${canJump ? 'cursor-pointer' : 'cursor-default'}`}
-                >
-                  <span className="font-mono text-[10px]">{isDone ? '✓' : `${item.num}.`}</span>
-                  <span className="hidden sm:inline">{item.label}</span>
-                </button>
-                {idx < visibleStepMeta.length - 1 && (
-                  <span aria-hidden="true" className="text-[10px] text-[var(--color-text-subtle)] opacity-40">
-                    ·
-                  </span>
-                )}
-              </li>
-            );
-          })}
-        </ol>
-
-        <div className="flex shrink-0 justify-end">
-          <button
-            type="button"
-            onClick={onQuickExample}
-            className="min-h-[28px] cursor-pointer whitespace-nowrap rounded-lg px-2 py-1 text-[11px] font-medium text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-bg)] hover:text-[var(--color-text)] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
-          >
+    <section aria-label="Hardware setup assistant" className="rig-wizard">
+      {!pickingPlatform && (
+        <div className="rw-nav">
+          <button type="button" onClick={handleBack}>
+            <span aria-hidden="true">←</span> Back
+          </button>
+          <ol aria-label="Setup progress">
+            {visibleSteps.map(({ id, label }) => {
+              const done =
+                id < step &&
+                (id === 1 ? snapped.cpu : id === 2 ? snapped.gpus : snapped.ramAndStorage);
+              return (
+                <li key={id}>
+                  <button
+                    type="button"
+                    disabled={!done}
+                    aria-current={step === id ? 'step' : undefined}
+                    onClick={() => onStepChange(id)}
+                  >
+                    {isUnifiedFlow && id === 1 ? 'System' : label}
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
+          <button type="button" onClick={onQuickExample}>
             Example rig
           </button>
         </div>
-      </div>
+      )}
 
-      {/* Scroll-Safe Body (Internal scroll ONLY if list overflows; zero outer clipping!) */}
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-5">
-        {/* STEP 1: MACHINE TYPE -> UNIFIED SYSTEM OR CPU */}
+      <div className="rw-body">
         {step === 1 && (
-          <div key={`step-1-${systemCategory}`} className={`flex flex-col gap-3.5 ${panelAnimClass}`}>
+          <div key={screenKey} className="rw-panel flex flex-col gap-3.5">
             <div>
-              <span className="font-mono text-[10.5px] font-semibold uppercase tracking-wider text-[var(--color-accent-text)]">
-                {stepHeadingLabel}
-              </span>
-              <h2 className="mt-0.5 text-base font-semibold tracking-tight text-[var(--color-text)] sm:text-lg">
-                {systemCategory === 'pick'
-                  ? 'What kind of machine are you simulating?'
+              <h2 ref={headingRef} tabIndex={-1}>
+                {pickingPlatform
+                  ? 'Choose your computer'
                   : systemCategory === 'mac'
-                    ? 'Which Apple Silicon Mac do you have?'
+                    ? 'Mac chip and memory'
                     : systemCategory === 'aibox'
-                      ? 'Which Unified AI Box do you have?'
-                      : 'Which CPU is in your machine?'}
+                      ? 'Choose an AI box'
+                      : 'Choose your CPU'}
               </h2>
-              <p className="mt-1 text-xs leading-relaxed text-[var(--color-text-muted)]">
-                {systemCategory === 'pick'
-                  ? 'Pick your platform once. Unified systems jump straight to model testing in 2 clicks.'
+              <p>
+                {pickingPlatform
+                  ? hardwareOnly
+                    ? 'Set up your hardware to see which models fit.'
+                    : 'Start with your hardware, then choose a model to test.'
                   : systemCategory === 'mac'
-                    ? 'Select your Apple chip and Unified Memory pool. Parts snap onto the blueprint live.'
+                    ? 'The CPU and GPU share one pool of memory.'
                     : systemCategory === 'aibox'
-                      ? 'Pick your unified AI box and optionally connect 2x to 8x boxes into a cluster.'
-                      : 'Search an exact CPU model (like 7950X or i7-13700K) or tap a family below.'}
+                      ? 'Choose a system, then connect up to eight units.'
+                      : 'Search by processor name or select a family.'}
               </p>
             </div>
 
-            {/* 4 Clean Merged Platform Cards (Zero duplicate OS step) */}
-            {systemCategory === 'pick' && (
-              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                {(
-                  [
-                    {
-                      id: 'mac' as const,
-                      title: 'Mac (Apple Silicon)',
-                      badge: '2 steps',
-                      sub: 'M1 to M5 Pro / Max / Ultra · Unified Memory',
-                      icon: (
-                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                          <rect x="4" y="4" width="16" height="16" rx="4" stroke="currentColor" strokeWidth="1.6" />
-                          <rect x="8.5" y="8.5" width="7" height="7" rx="1.5" stroke="currentColor" strokeWidth="1.4" />
-                        </svg>
-                      ),
-                    },
-                    {
-                      id: 'aibox' as const,
-                      title: 'AI Box (Unified)',
-                      badge: '2 steps',
-                      sub: 'DGX Spark GB10, Strix Halo, Jetson Thor',
-                      icon: (
-                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                          <path d="M12 3L20 7.5v9L12 21l-8-4.5v-9L12 3Z" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
-                          <path d="M12 21v-9m0 0l8-4.5M12 12L4 7.5" stroke="currentColor" strokeWidth="1.4" />
-                        </svg>
-                      ),
-                    },
-                    {
-                      id: 'windows' as const,
-                      title: 'Windows PC',
-                      badge: 'WDDM',
-                      sub: 'Desktop or gaming laptop · Discrete GPU or CPU',
-                      icon: (
-                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                          <rect x="3" y="4" width="18" height="12" rx="2.5" stroke="currentColor" strokeWidth="1.6" />
-                          <path d="M8 20h8M12 16v4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-                        </svg>
-                      ),
-                    },
-                    {
-                      id: 'linux' as const,
-                      title: 'Linux PC / Server',
-                      badge: 'Desktop & Server',
-                      sub: 'Linux desktop, multi-GPU workstation, EPYC, Xeon',
-                      icon: (
-                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                          <rect x="4" y="4" width="16" height="6.5" rx="2" stroke="currentColor" strokeWidth="1.6" />
-                          <rect x="4" y="13.5" width="16" height="6.5" rx="2" stroke="currentColor" strokeWidth="1.6" />
-                          <circle cx="8" cy="7.25" r="1" fill="currentColor" />
-                          <circle cx="8" cy="16.75" r="1" fill="currentColor" />
-                        </svg>
-                      ),
-                    },
-                  ] as const
-                ).map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => handlePickMachinePlatform(opt.id)}
-                    className="group flex min-h-[104px] cursor-pointer flex-col justify-between gap-2.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg)] p-3.5 text-left transition-all hover:border-[var(--color-accent)] hover:bg-[var(--color-bg-subtle)] active:scale-[0.985] focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--color-bg-elevated)] text-[var(--color-accent-text)] transition-colors group-hover:bg-[var(--color-accent-subtle)]">
-                        {opt.icon}
+            {pickingPlatform && (
+              <>
+                <div className="rw-machines">
+                  {PLATFORMS.map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => handlePickMachinePlatform(opt.id)}
+                    >
+                      <span>
+                        <MachineIcon platform={opt.id} />
+                        <ToolIcon name="arrow" />
                       </span>
-                      <span className="rounded-full border border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] px-2 py-0.5 font-mono text-[10px] font-medium text-[var(--color-text-muted)]">
-                        {opt.badge}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="flex items-center justify-between text-sm font-semibold text-[var(--color-text)]">
-                        <span>{opt.title}</span>
-                        <span
-                          aria-hidden="true"
-                          className="text-xs text-[var(--color-text-subtle)] transition-transform group-hover:translate-x-0.5 group-hover:text-[var(--color-accent-text)]"
-                        >
-                          →
-                        </span>
-                      </span>
-                      <span className="mt-0.5 block text-[11px] leading-snug text-[var(--color-text-muted)]">
-                        {opt.sub}
-                      </span>
-                    </div>
-                  </button>
-                ))}
-              </div>
+                      <strong>{opt.title}</strong>
+                      <span>{opt.detail}</span>
+                    </button>
+                  ))}
+                </div>
+                <button type="button" onClick={onQuickExample} className="rw-example">
+                  <strong>Try an example rig</strong>
+                  <span>RTX 4090 · 64 GB RAM</span>
+                  <ToolIcon name="arrow" />
+                </button>
+              </>
             )}
 
             {/* Step 1A: Apple Silicon Chip + Unified Memory */}
@@ -1283,11 +1205,11 @@ export function RigSetupWizard({
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' && searchedApplePresets.length > 0) {
                         e.preventDefault();
-                        handleSelectUnifiedSystem(searchedApplePresets[0], false);
+                        handleSelectUnifiedSystem(searchedApplePresets[0]);
                         setMacQuery('');
                       }
                     }}
-                    placeholder="Search M4 Max, M3 Ultra, M5, 64GB, 128GB..."
+                    placeholder="Search chip or memory"
                     className="min-h-[38px] w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-bg)] pl-9 pr-20 text-xs text-[var(--color-text)] placeholder:text-[var(--color-text-subtle)] focus:border-[var(--color-accent)] focus:outline-none focus:ring-2 focus:ring-[var(--color-accent)]/25"
                   />
                   {macQuery && (
@@ -1309,7 +1231,7 @@ export function RigSetupWizard({
                         key={chip.id}
                         type="button"
                         onClick={() => {
-                          handleSelectUnifiedSystem(chip, false);
+                          handleSelectUnifiedSystem(chip);
                           setMacQuery('');
                         }}
                         className={`flex min-h-[56px] cursor-pointer flex-col justify-between rounded-xl border px-3 py-2 text-left transition-all active:scale-[0.98] ${
@@ -1336,7 +1258,7 @@ export function RigSetupWizard({
                   <>
                     <div>
                       <span className="mb-1.5 block text-[11px] font-medium text-[var(--color-text-muted)]">
-                        1. Pick your Apple Silicon chip
+                        Apple silicon chip
                       </span>
                       <div className="flex flex-wrap gap-1.5">
                         {appleChipGroups.map(([chipName]) => {
@@ -1366,7 +1288,7 @@ export function RigSetupWizard({
                     >
                       <div className="mb-2 flex items-center justify-between gap-2">
                         <span className="text-xs font-semibold text-[var(--color-text)]">
-                          2. Unified Memory on {selectedAppleChip}
+                          Unified memory on {selectedAppleChip}
                         </span>
                         {activeAppleChipOptions[0] && (
                           <span className="font-mono text-[10.5px] text-[var(--color-text-subtle)]">
@@ -1382,7 +1304,7 @@ export function RigSetupWizard({
                               key={chip.id}
                               type="button"
                               aria-pressed={isPicked}
-                              onClick={() => handleSelectUnifiedSystem(chip, false)}
+                              onClick={() => handleSelectUnifiedSystem(chip)}
                               className={`inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-1.5 font-mono text-xs font-semibold transition-all active:scale-[0.97] ${
                                 isPicked
                                   ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
@@ -1398,6 +1320,7 @@ export function RigSetupWizard({
 
                     {activeUnifiedPreset &&
                       activeUnifiedPreset.isAppleSilicon &&
+                      cleanShortChip(activeUnifiedPreset.shortName) === selectedAppleChip &&
                       renderUnifiedClusterBar(activeUnifiedPreset, 'Connected Macs', [1, 2, 4])}
                   </>
                 )}
@@ -1415,7 +1338,7 @@ export function RigSetupWizard({
                         key={box.id}
                         type="button"
                         aria-pressed={isPicked}
-                        onClick={() => handleSelectUnifiedSystem(box, false)}
+                        onClick={() => handleSelectUnifiedSystem(box)}
                         className={`flex min-h-[60px] cursor-pointer flex-col justify-between rounded-xl border px-3 py-2 text-left transition-all active:scale-[0.985] ${
                           isPicked
                             ? 'border-[var(--color-accent)] bg-[var(--color-accent-subtle)] shadow-xs'
@@ -1431,7 +1354,8 @@ export function RigSetupWizard({
                           </span>
                         </div>
                         <span className="font-mono text-[10.5px] text-[var(--color-text-muted)]">
-                          {box.bandwidthGBs} GB/s · {box.clusterLinkLabel ?? box.vendor.toUpperCase()}
+                          {box.bandwidthGBs} GB/s ·{' '}
+                          {box.clusterLinkLabel ?? box.vendor.toUpperCase()}
                         </span>
                       </button>
                     );
@@ -1451,7 +1375,7 @@ export function RigSetupWizard({
                 {systemCategory === 'linux' ? (
                   <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-3 py-2">
                     <span className="text-[11px] font-medium text-[var(--color-text-muted)]">
-                      Linux mode
+                      Linux display reserve
                     </span>
                     <div
                       role="group"
@@ -1460,8 +1384,8 @@ export function RigSetupWizard({
                     >
                       {(
                         [
-                          { id: 'linux_desktop' as const, label: 'Linux Desktop (~0.5G)' },
-                          { id: 'linux_headless' as const, label: 'Linux Server (~0.2G)' },
+                          { id: 'linux_desktop' as const, label: 'Desktop (~0.5 GB)' },
+                          { id: 'linux_headless' as const, label: 'Server (~0.2 GB)' },
                         ] as const
                       ).map((opt) => {
                         const active = rig.osEnv === opt.id;
@@ -1484,8 +1408,8 @@ export function RigSetupWizard({
                     </div>
                   </div>
                 ) : (
-                  <div className="flex items-center justify-between rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-3 py-1.5 text-[11px] text-[var(--color-text-muted)]">
-                    <span>Windows (WDDM · ~1.1 GB display reserve)</span>
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-3 py-1.5 text-[11px] text-[var(--color-text-muted)]">
+                    <span>Windows · ~1.1 GB display reserve</span>
                     <button
                       type="button"
                       onClick={() => handlePickMachinePlatform('linux')}
@@ -1520,7 +1444,7 @@ export function RigSetupWizard({
                         }
                       }
                     }}
-                    placeholder="Type chip name: 7950X, i7-13700K, 5800X, EPYC 9654..."
+                    placeholder="Search CPUs, e.g. 7950X"
                     className="min-h-[38px] w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-bg)] pl-9 pr-20 text-xs text-[var(--color-text)] placeholder:text-[var(--color-text-subtle)] focus:border-[var(--color-accent)] focus:outline-none focus:ring-2 focus:ring-[var(--color-accent)]/25"
                   />
                   {cpuQuery && (
@@ -1595,7 +1519,8 @@ export function RigSetupWizard({
                               {resolveCpuFamilyLabel(famId)}
                             </span>
                             <span className="font-mono text-[10.5px] text-[var(--color-text-muted)]">
-                              {fam.defaultRamGen.toUpperCase()} · {fam.defaultEffectiveRamBwGBs} GB/s
+                              {fam.defaultRamGen.toUpperCase()} · {fam.defaultEffectiveRamBwGBs}{' '}
+                              GB/s
                             </span>
                           </button>
                         );
@@ -1615,19 +1540,14 @@ export function RigSetupWizard({
 
         {/* STEP 2: GRAPHICS CARD (GPU), CLEAN VARIANT PILLS (ONLY WHEN VARIANTS EXIST) & QUANTITY */}
         {step === 2 && (
-          <div key="step-2" className={`flex flex-col gap-3 ${panelAnimClass}`}>
+          <div key="step-2" className="rw-panel flex flex-col gap-3">
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
-                <span className="font-mono text-[10.5px] font-semibold uppercase tracking-wider text-[var(--color-accent-text)]">
-                  {stepHeadingLabel}
-                </span>
-                <h2 className="mt-0.5 text-base font-semibold tracking-tight text-[var(--color-text)] sm:text-lg">
-                  {addingExtraGpu
-                    ? `Add another GPU (Slot #${rig.gpus.length + 1})`
-                    : 'What graphics card (GPU) do you have?'}
+                <h2 ref={headingRef} tabIndex={-1}>
+                  {addingExtraGpu ? `Add a GPU (slot ${rig.gpus.length + 1})` : 'Choose your GPU'}
                 </h2>
                 <p className="mt-0.5 text-xs text-[var(--color-text-muted)]">
-                  Search {discreteGpus.length} GPUs or pick a popular card below.
+                  Search {discreteGpus.length} cards or choose one below.
                 </p>
               </div>
               <button
@@ -1635,15 +1555,13 @@ export function RigSetupWizard({
                 onClick={handleCpuOnlyChoice}
                 className="min-h-[30px] shrink-0 cursor-pointer whitespace-nowrap rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] px-2.5 py-1 text-[11px] font-medium text-[var(--color-text-muted)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-text)]"
               >
-                No GPU (CPU only)
+                CPU only
               </button>
             </div>
 
             {addingExtraGpu && (
               <div className="wiz-pop flex items-center justify-between gap-2 rounded-xl border border-[var(--color-accent)]/50 bg-[var(--color-accent-subtle)] px-3 py-2 text-xs text-[var(--color-text)]">
-                <span>
-                  <strong>Mixed Rig:</strong> Tap any GPU below to add alongside Card 1.
-                </span>
+                <span>Choose a GPU to add to your setup.</span>
                 <button
                   type="button"
                   onClick={() => setAddingExtraGpu(false)}
@@ -1673,7 +1591,7 @@ export function RigSetupWizard({
                     handleSelectGpu(visibleGpus[0]);
                   }
                 }}
-                placeholder="Search RTX 5090, 4090, 5060 Ti, RX 7900, A100, B580..."
+                placeholder="Search GPUs, e.g. RTX 4090"
                 className="min-h-[38px] w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-bg)] pl-9 pr-20 text-xs text-[var(--color-text)] placeholder:text-[var(--color-text-subtle)] focus:border-[var(--color-accent)] focus:outline-none focus:ring-2 focus:ring-[var(--color-accent)]/25"
               />
               {gpuQuery && (
@@ -1689,9 +1607,9 @@ export function RigSetupWizard({
             </div>
 
             <div
-              className={`grid grid-cols-2 gap-1.5 overflow-y-auto pr-0.5 sm:grid-cols-3 ${
+              className={`rw-gpus grid grid-cols-3 gap-1.5 overflow-y-auto pr-0.5 ${
                 groupedGpuSlots.length > 0 && !addingExtraGpu && !gpuQuery.trim()
-                  ? 'max-h-[156px]'
+                  ? 'max-h-[180px]'
                   : 'max-h-[248px]'
               }`}
             >
@@ -1702,6 +1620,7 @@ export function RigSetupWizard({
                   <button
                     key={gpu.id}
                     type="button"
+                    aria-pressed={isActive}
                     onClick={() => handleSelectGpu(gpu)}
                     className={`flex min-h-[50px] cursor-pointer flex-col justify-between rounded-xl border px-2.5 py-1.5 text-left transition-all active:scale-[0.98] ${
                       isActive
@@ -1733,7 +1652,8 @@ export function RigSetupWizard({
                     Installed GPU{rig.gpus.length > 1 ? 's' : ''}
                   </span>
                   <span className="font-mono text-[11px] font-semibold text-[var(--color-accent-text)]">
-                    {rig.gpus.length} {rig.gpus.length === 1 ? 'card' : 'cards'} · {totalSelectedVramGB} GB VRAM
+                    {rig.gpus.length} {rig.gpus.length === 1 ? 'card' : 'cards'} ·{' '}
+                    {totalSelectedVramGB} GB VRAM
                   </span>
                 </div>
 
@@ -1756,7 +1676,8 @@ export function RigSetupWizard({
                               {cleanShortChip(grp.preset.shortName)}
                             </span>
                             <span className="font-mono text-[10.5px] text-[var(--color-text-subtle)]">
-                              {grp.effectiveVramGB} GB · {grp.preset.bandwidthGBs.toLocaleString()} GB/s
+                              {grp.effectiveVramGB} GB · {grp.preset.bandwidthGBs.toLocaleString()}{' '}
+                              GB/s
                             </span>
                           </div>
 
@@ -1812,8 +1733,7 @@ export function RigSetupWizard({
                               );
                             })}
                             {catalogSiblings.map((sib) => {
-                              const active =
-                                grp.gpuId === sib.id && grp.customVramGB === undefined;
+                              const active = grp.gpuId === sib.id && grp.customVramGB === undefined;
                               return (
                                 <button
                                   key={sib.id}
@@ -1837,7 +1757,7 @@ export function RigSetupWizard({
                   })}
                 </div>
 
-                <div className="flex items-center justify-between gap-2 pt-1">
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                   {rig.gpus.length < MAX_GPU_SLOTS ? (
                     <button
                       type="button"
@@ -1851,7 +1771,7 @@ export function RigSetupWizard({
                           : 'border-dashed border-[var(--color-border)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)] hover:text-[var(--color-text)]'
                       }`}
                     >
-                      {addingExtraGpu ? 'Cancel' : '+ Add different GPU'}
+                      {addingExtraGpu ? 'Cancel' : '+ Add GPU'}
                     </button>
                   ) : (
                     <span className="font-mono text-[10.5px] text-[var(--color-text-subtle)]">
@@ -1867,7 +1787,7 @@ export function RigSetupWizard({
                     }}
                     className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-xl bg-[var(--color-accent)] px-4 py-1.5 text-xs font-semibold text-white shadow-xs transition-all hover:bg-[var(--color-accent-hover)]"
                   >
-                    <span>Continue to RAM &amp; SSD</span>
+                    <span>RAM &amp; SSD</span>
                     <span aria-hidden="true">→</span>
                   </button>
                 </div>
@@ -1878,23 +1798,20 @@ export function RigSetupWizard({
 
         {/* STEP 3: DE-JARGONIZED RAM CAPACITY + AUTO-INFERRED RAM PILL + SSD TIER */}
         {step === 3 && (
-          <div key="step-3" className={`flex flex-col gap-4 ${panelAnimClass}`}>
+          <div key="step-3" className="rw-panel flex flex-col gap-4">
             <div>
-              <span className="font-mono text-[10.5px] font-semibold uppercase tracking-wider text-[var(--color-accent-text)]">
-                {stepHeadingLabel}
-              </span>
-              <h2 className="mt-0.5 text-base font-semibold tracking-tight text-[var(--color-text)] sm:text-lg">
-                System RAM &amp; SSD Storage
+              <h2 ref={headingRef} tabIndex={-1}>
+                Memory and storage
               </h2>
               <p className="mt-0.5 text-xs text-[var(--color-text-muted)]">
-                Large models and lookup tables spill into system RAM and SSD when VRAM is full.
+                When a model exceeds GPU memory, using RAM or an SSD can slow it down.
               </p>
             </div>
 
             {/* 1. RAM Capacity */}
             <div>
               <span className="mb-2 block text-xs font-semibold text-[var(--color-text)]">
-                1. How much System RAM is installed?
+                System RAM
               </span>
               <div className="grid grid-cols-3 gap-2">
                 {RAM_PILL_OPTIONS.map((gb) => {
@@ -2028,7 +1945,7 @@ export function RigSetupWizard({
             {/* 2. SSD Tier */}
             <div>
               <span className="mb-2 block text-xs font-semibold text-[var(--color-text)]">
-                2. Which SSD drive do you have?
+                SSD type
               </span>
               <div className="grid grid-cols-2 gap-2">
                 {STORAGE_PICK_OPTIONS.map((opt) => {
@@ -2050,7 +1967,9 @@ export function RigSetupWizard({
                       </span>
                       <span
                         className={`font-mono text-[10.5px] ${
-                          opt.slow ? 'text-[var(--color-domain-5)]' : 'text-[var(--color-text-muted)]'
+                          opt.slow
+                            ? 'text-[var(--color-domain-5)]'
+                            : 'text-[var(--color-text-muted)]'
                         }`}
                       >
                         {opt.sub}
@@ -2067,7 +1986,7 @@ export function RigSetupWizard({
                 onClick={handleContinueFromMemory}
                 className="inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-xl bg-[var(--color-accent)] px-4 py-1.5 text-xs font-semibold text-white shadow-xs transition-all hover:bg-[var(--color-accent-hover)]"
               >
-                <span>Continue to AI Model</span>
+                <span>{hardwareOnly ? 'Find models' : 'Choose a model'}</span>
                 <span aria-hidden="true">→</span>
               </button>
             </div>
@@ -2076,17 +1995,14 @@ export function RigSetupWizard({
 
         {/* STEP 4: CHOOSE AI MODEL (Flagship 2026 Popular Grid + Clean Unclipped Badges) */}
         {step === 4 && (
-          <div key="step-4" className={`flex flex-col gap-3 ${panelAnimClass}`}>
+          <div key="step-4" className="rw-panel flex flex-col gap-3">
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
-                <span className="font-mono text-[10.5px] font-semibold uppercase tracking-wider text-[var(--color-accent-text)]">
-                  {stepHeadingLabel}
-                </span>
-                <h2 className="mt-0.5 text-base font-semibold tracking-tight text-[var(--color-text)] sm:text-lg">
-                  Which AI model do you want to simulate?
+                <h2 ref={headingRef} tabIndex={-1}>
+                  Choose a model
                 </h2>
                 <p className="mt-0.5 text-xs text-[var(--color-text-muted)]">
-                  Pick a flagship 2026 model, search {MODEL_PRESETS.length}+ presets, or import from Hugging Face.
+                  Search {MODEL_PRESETS.length} models or import from Hugging Face.
                 </p>
               </div>
               <button
@@ -2095,7 +2011,7 @@ export function RigSetupWizard({
                 onClick={() => setShowHfImport((v) => !v)}
                 className="min-h-[28px] shrink-0 cursor-pointer whitespace-nowrap rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] px-2.5 py-1 text-[11px] font-medium text-[var(--color-accent-text)] transition-colors hover:border-[var(--color-accent)]"
               >
-                {showHfImport ? 'Close HF' : '+ HF Repo'}
+                {showHfImport ? 'Close import' : 'Import'}
               </button>
             </div>
 
@@ -2112,6 +2028,8 @@ export function RigSetupWizard({
                     disabled={hfLoading}
                     onChange={(e) => {
                       setHfEstimate(undefined);
+                      setHfChoices([]);
+                      setHfError('');
                       setHfInput(e.target.value);
                     }}
                     onKeyDown={(e) => {
@@ -2146,6 +2064,27 @@ export function RigSetupWizard({
                     </span>
                   )}
                 </div>
+                {hfChoices.length > 0 && (
+                  <select
+                    aria-label="Choose a GGUF file"
+                    className="my-1 w-full min-w-0 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] p-2 text-xs"
+                    value=""
+                    disabled={hfLoading}
+                    onChange={(e) => {
+                      setHfInput(e.target.value);
+                      void handleHfFetch(e.target.value);
+                    }}
+                  >
+                    <option value="" disabled>
+                      Choose a GGUF file
+                    </option>
+                    {hfChoices.map((file) => (
+                      <option key={file.url} value={file.url}>
+                        {file.filename} ({(file.fileSize / 2 ** 30).toFixed(2)} GiB)
+                      </option>
+                    ))}
+                  </select>
+                )}
                 {hfEstimate && (
                   <div role="status" className="text-xs leading-relaxed text-[var(--color-text)]">
                     {hfEstimate.estimateNotice}{' '}
@@ -2162,6 +2101,9 @@ export function RigSetupWizard({
                   <div className="flex flex-col gap-1.5">
                     <textarea
                       rows={3}
+                      aria-label="Hugging Face config.json"
+                      id={pasteJsonId}
+                      disabled={hfLoading}
                       value={pasteJson}
                       onChange={(e) => setPasteJson(e.target.value)}
                       placeholder='{"num_hidden_layers": 64, ...}'
@@ -2198,7 +2140,7 @@ export function RigSetupWizard({
                     handlePickModel(visibleModels[0].id);
                   }
                 }}
-                placeholder={`Search ${MODEL_PRESETS.length}+ models: Qwen4, QFN, DeepSeek, Llama, Gemma 4...`}
+                placeholder="Search models"
                 className="min-h-[38px] w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-bg)] pl-9 pr-24 text-xs text-[var(--color-text)] placeholder:text-[var(--color-text-subtle)] focus:border-[var(--color-accent)] focus:outline-none focus:ring-2 focus:ring-[var(--color-accent)]/25"
               />
               <div className="absolute right-2 flex items-center gap-1">
@@ -2227,6 +2169,7 @@ export function RigSetupWizard({
                   <button
                     key={m.id}
                     type="button"
+                    aria-pressed={isSelected}
                     onClick={() => handlePickModel(m.id)}
                     className={`flex min-h-[62px] cursor-pointer flex-col justify-between gap-1.5 rounded-xl border px-3 py-2 text-left transition-all active:scale-[0.985] ${
                       isSelected

@@ -1982,6 +1982,7 @@ export function parseHuggingFaceConfigJson(
     spec: {
       name: displayName,
       hfRepoId: cleanRepo || undefined,
+      ...(!cleanRepo ? { sourceKind: 'pasted-config' as const, localOnly: true } : {}),
       totalParamsB: finalTotalParamsB,
       activeParamsB: finalActiveParamsB,
       isMoE,
@@ -2147,7 +2148,7 @@ async function loadConfig(
     const spec = modelFromGguf(repoId, revision, file);
     const { filename, quantId, tensorCount } = spec.gguf;
     return {
-      spec,
+      spec: { ...spec, sourceKind: 'gguf', hfRevision: revision },
       detectedQuantId: quantId,
       detectedLabQuantId: quantId,
       maxContext: spec.maxContext,
@@ -2287,7 +2288,15 @@ async function loadConfig(
     }
   }
 
-  const parsed = parseHuggingFaceConfigJson(json, repoId, hubMeta);
+  const source = parseHuggingFaceConfigJson(json, repoId, hubMeta);
+  const parsed: HfParseResult = {
+    ...source,
+    spec: {
+      ...source.spec,
+      sourceKind: 'hub-config',
+      hfRevision: revision === 'main' ? undefined : revision,
+    },
+  };
   if (hubMeta?.safetensorsHeader) return parsed;
   const estimateNotice = hubMeta
     ? 'Tensor headers unavailable. Estimates use config.json and Hub metadata.'

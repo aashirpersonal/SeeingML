@@ -1086,3 +1086,23 @@ test('a late malformed revision cannot trigger a second main lookup', async (t) 
   await task;
   assert.deepEqual(lookup.urls.slice(1), [lookup.main]);
 });
+
+test('selecting an exact file fixes the Calculator workload until the file is replaced', async (t) => {
+  const { compatibleCalculatorChoices, resolveCalculatorChoice } = await import('../calculatorChoices');
+  hub(t);
+  const {spec} = await fetchHuggingFaceConfig(repo);
+  const next = resolveCalculatorChoice(DEFAULT_CALCULATOR_STATE, {
+    modelId: 'custom', customModel: spec, mode: 'qlora', batchSize: 4, quantId:'q4_k_m',
+    contextLength: 131072, runtime:'vllm', kvPrecisionId:'fp8',
+  });
+  const options = compatibleCalculatorChoices(next);
+  assert.deepEqual(options.runtimeIds,['llamacpp']);
+  assert.deepEqual(options.quantIds,['q8_0']);
+  assert.deepEqual(options.modeIds,['inference']);
+  assert.equal(next.contextLength,32768);
+  assert.equal(next.quantId,'q8_0');
+  assert.equal(next.batchSize,1);
+  assert.equal(next.runtime,'llamacpp');
+  assert.equal(next.customModel.hfRevision,sha);
+  assert.equal(calculateVramBreakdown(next).unsupportedReason,null);
+});

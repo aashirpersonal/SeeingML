@@ -2,7 +2,10 @@
 // Proprietary & excluded from the MIT License. See LICENSE-TOOLS for terms.
 // Unauthorized copying, redistribution, or derivative use is prohibited.
 
+import { precisionIssue } from '@lib/inference/compatibility';
+import { llamaPlanIssue } from '@lib/inference/llamaLayers';
 import { useEffect, useId, useMemo, useState } from 'react';
+import type { HfGgufChoice } from '@lib/utils/hfGguf';
 import {
   CLUSTER_INTERCONNECTS,
   CPU_FAMILIES,
@@ -114,9 +117,7 @@ const PCIE_GEN_OPTIONS: readonly (3 | 4 | 5)[] = [3, 4, 5];
 const CONTEXT_OPTIONS: readonly number[] = [
   4096, 8192, 16384, 32768, 65536, 131072, 262144, 524288, 1048576,
 ];
-const PROMPT_TOKEN_OPTIONS: readonly number[] = [
-  512, 1024, 2048, 4096, 8192, 16384, 32768, 65536,
-];
+const PROMPT_TOKEN_OPTIONS: readonly number[] = [512, 1024, 2048, 4096, 8192, 16384, 32768, 65536];
 const BATCH_SIZE_OPTIONS: readonly number[] = [1, 2, 4, 8, 16, 32, 64];
 const MIN_SPEED_OPTIONS: readonly number[] = [10, 15, 30];
 
@@ -131,10 +132,7 @@ const FLAGSHIP_MODEL_IDS: readonly string[] = [
   'llama-3.1-8b',
 ];
 
-const HF_EXAMPLE_REPOS = [
-  'Qwen/Qwen3.5-35B-A3B',
-  'nvidia/Gemma-4-26B-A4B-NVFP4',
-] as const;
+const HF_EXAMPLE_REPOS = ['Qwen/Qwen3.5-35B-A3B', 'nvidia/Gemma-4-26B-A4B-NVFP4'] as const;
 
 const DISCRETE_CABLE_LINKS = PCIE_HOST_LINKS.filter((l) => l.id !== 'unified_soc');
 const UNIFIED_CLUSTER_LINKS = CLUSTER_INTERCONNECTS.filter((c) => c.id !== 'nvlink');
@@ -149,10 +147,12 @@ const CPU_EXTRA_KEYWORDS: Readonly<Record<CpuFamilyId, string>> = {
     'intel core i3 i5 i7 i9 12th 13th 14th 12400 12600 12700 12900 13400 13600 13700 13900 14400 14600 14700 14900 ultra 5 7 9 ddr5 ddr4',
   older_pc:
     'older pre-2020 intel core i3 i5 i7 i9 4790k 6700k 7700k 8700k 9900k 10700k 11700k amd ryzen 1000 2000 fx xeon e5 ddr3 ddr4',
-  mini_pc_low_power: 'intel n95 n100 n150 n200 n305 mini pc ultrabook budget low power celeron pentium',
+  mini_pc_low_power:
+    'intel n95 n100 n150 n200 n305 mini pc ultrabook budget low power celeron pentium',
   workstation_hedt:
     'amd threadripper intel xeon w workstation hedt 7960x 7970x 7980x 7995wx 9980x ddr5',
-  amd_epyc_server: 'amd epyc server milan genoa turin rome 7763 9654 9754 9655 dual socket ddr5 ddr4',
+  amd_epyc_server:
+    'amd epyc server milan genoa turin rome 7763 9654 9754 9655 dual socket ddr5 ddr4',
   intel_xeon_server:
     'intel xeon server sapphire emerald granite rapids platinum gold amx dual socket ddr5',
 };
@@ -167,7 +167,11 @@ function compactNorm(str: string): string {
 }
 
 function splitSearchTokens(raw: string): string[] {
-  const base = raw.trim().toLowerCase().split(/[\s/_,-]+/).filter(Boolean);
+  const base = raw
+    .trim()
+    .toLowerCase()
+    .split(/[\s/_,-]+/)
+    .filter(Boolean);
   const out: string[] = [];
   for (const tok of base) {
     const parts = tok.split(/(?<=[a-z])(?=\d)/).filter(Boolean);
@@ -303,7 +307,8 @@ function formatStructuredPlacement(
 ): string {
   const ramLabel = topology.ramGen.toUpperCase();
   if (placement.kind === 'vram_resident') {
-    if (sim.hostMemory) return `${round1(sim.totalVramUsedGB)} / ${round1(sim.usableVramPoolGB)} GiB VRAM + ${placement.ramUsedGB} GiB host RAM`;
+    if (sim.hostMemory)
+      return `${round1(sim.totalVramUsedGB)} / ${round1(sim.usableVramPoolGB)} GiB VRAM + ${placement.ramUsedGB} GiB host RAM`;
     return `${round1(sim.totalVramUsedGB)} / ${round1(sim.usableVramPoolGB)} GB VRAM (100% resident)`;
   }
   if (placement.kind === 'unified') {
@@ -454,6 +459,7 @@ export function ComponentInspector({
   calculatorLink,
   onOpenModelsTab,
 }: ComponentInspectorProps) {
+  const tabPrefix = useId();
   const gpuSearchId = useId();
   const gpuCustomVramId = useId();
   const cpuSearchId = useId();
@@ -472,19 +478,23 @@ export function ComponentInspector({
 
   const [modelQuery, setModelQuery] = useState('');
   const [modelFamily, setModelFamily] = useState<string>('Popular');
+  const pasteJsonId = useId();
   const [showHfImport, setShowHfImport] = useState(false);
   const [hfRepoInput, setHfRepoInput] = useState('');
   const [showPasteBox, setShowPasteBox] = useState(false);
   const [pasteJson, setPasteJson] = useState('');
+  const [hfChoices, setHfChoices] = useState<readonly HfGgufChoice[]>([]);
   const [hfLoading, setHfLoading] = useState(false);
   const [hfError, setHfError] = useState('');
   const [hfEstimate, setHfEstimate] = useState<HfParseResult>();
 
   const activeSim = activeRecipe?.simulation ?? null;
-  const placement = useMemo(() => (activeSim ? classifyRigPlacement(activeSim) : null), [activeSim]);
+  const placement = useMemo(
+    () => (activeSim ? classifyRigPlacement(activeSim) : null),
+    [activeSim],
+  );
 
-  const targetSlotIndex =
-    editorTarget && 'slotIndex' in editorTarget ? editorTarget.slotIndex : -1;
+  const targetSlotIndex = editorTarget && 'slotIndex' in editorTarget ? editorTarget.slotIndex : -1;
   const activeSlotCustomVram =
     editorTarget?.kind === 'gpu' ? rig.gpus[editorTarget.slotIndex]?.customVramGB : undefined;
 
@@ -575,9 +585,9 @@ export function ComponentInspector({
   const filteredModels = useMemo(() => {
     const hasQuery = modelQuery.trim().length > 0;
     if (!hasQuery && modelFamily === 'Popular') {
-      const flagships = FLAGSHIP_MODEL_IDS.map((id) => MODEL_PRESETS.find((m) => m.id === id)).filter(
-        (m): m is ModelPreset => Boolean(m),
-      );
+      const flagships = FLAGSHIP_MODEL_IDS.map((id) =>
+        MODEL_PRESETS.find((m) => m.id === id),
+      ).filter((m): m is ModelPreset => Boolean(m));
       const rest = MODEL_PRESETS.filter(
         (m) => (Boolean(m.isFeatured) || m.id === modelId) && !FLAGSHIP_MODEL_IDS.includes(m.id),
       );
@@ -624,10 +634,20 @@ export function ComponentInspector({
     const totalStep = Math.max(0.01, wf.totalStepMs);
     const items = [
       { id: 'gpu_read', label: 'GPU Read', ms: wf.gpuReadMs / acc, color: 'var(--color-accent)' },
-      { id: 'inter_gpu', label: 'Inter-GPU Hop', ms: wf.interGpuXferMs / acc, color: 'var(--color-domain-3)' },
+      {
+        id: 'inter_gpu',
+        label: 'Inter-GPU Hop',
+        ms: wf.interGpuXferMs / acc,
+        color: 'var(--color-domain-3)',
+      },
       { id: 'pcie_dma', label: 'PCIe DMA', ms: wf.pcieDmaMs / acc, color: 'var(--color-domain-7)' },
       { id: 'cpu_ram', label: 'CPU RAM', ms: wf.cpuRamMs / acc, color: 'var(--color-domain-5)' },
-      { id: 'ssd_spill', label: 'SSD Spill', ms: wf.ssdSpillMs / acc, color: 'var(--color-domain-6)' },
+      {
+        id: 'ssd_spill',
+        label: 'SSD Spill',
+        ms: wf.ssdSpillMs / acc,
+        color: 'var(--color-domain-6)',
+      },
       {
         id: 'kernel',
         label: wf.expectedAcceptedTokens > 1.01 ? 'Kernel + Draft' : 'Kernel / Compute',
@@ -673,16 +693,28 @@ export function ComponentInspector({
       };
     }, [runtimeComparisonRows, activeSim?.engine.id]);
 
+  const canMtp = model.mtpHeads > 0 && activeSim?.engine.speculative.supportsMtp;
+  const canDflash =
+    model.supportsDflash &&
+    activeSim?.engine.speculative.supportsDflash &&
+    !(activeSim.engine.id === 'llamacpp' && topology.osSpec.id === 'macos_metal');
+  const canSpeculate = !model.gguf && (canMtp || canDflash);
   // Allowed Quants & KV for Tab 3 (Tune)
   const tunableQuants = useMemo(() => {
     if (!activeSim) return [];
-    return getAllowedQuantsForEngineOnRig(topology, activeSim.engine, model);
+    return getAllowedQuantsForEngineOnRig(topology, activeSim.engine, model).filter(
+      (id) => !precisionIssue(activeSim.usedPrecision, id, undefined, model.nativeQuantId),
+    );
   }, [topology, activeSim, model]);
 
   const tunableKvPrecisions = useMemo(() => {
-    if (!activeSim) return ['fp16', 'q8', 'q4'] as KvPrecisionId[];
-    return getAllowedKvPrecisionsForEngineOnRig(topology, activeSim.engine);
-  }, [topology, activeSim]);
+    if (!activeSim) return [];
+    return getAllowedKvPrecisionsForEngineOnRig(topology, activeSim.engine).filter(
+      (id) =>
+        (id !== 'fp8' || activeSim.usedPrecision.supportsFp8) &&
+        (activeSim.engine.id !== 'llamacpp' || !llamaPlanIssue(model, id)),
+    );
+  }, [topology, activeSim, model]);
 
   const updateCpuOverrides = (patch: Partial<RigCpuOverrides>) => {
     const merged = cleanOverrides({
@@ -713,7 +745,9 @@ export function ComponentInspector({
         : rig.osEnv === 'macos_metal'
           ? 'linux_headless'
           : rig.osEnv;
-      const keepQty = topology.isUnifiedRig ? Math.max(1, Math.min(MAX_GPU_SLOTS, rig.gpus.length)) : 1;
+      const keepQty = topology.isUnifiedRig
+        ? Math.max(1, Math.min(MAX_GPU_SLOTS, rig.gpus.length))
+        : 1;
       const defaultLink: ClusterInterconnectId =
         chosen.defaultInterconnect ?? (chosen.isAppleSilicon ? 'tb5_120g' : 'nic_200g');
       onChangeRig({
@@ -918,13 +952,14 @@ export function ComponentInspector({
     }
     setHfError('');
     setHfEstimate(undefined);
+    setHfChoices([]);
     // A closed or replaced import panel must not apply its pending response.
     const importField = document.getElementById(hfRepoInputId);
     setHfLoading(true);
     try {
-      const { fetchHuggingFaceConfig, validateHfRepoInput } = await import(
-        '../../../lib/utils/hfConfigParser'
-      );
+      const { fetchHuggingFaceConfig, validateHfRepoInput } =
+        await import('../../../lib/utils/hfConfigParser');
+      if (!importField?.isConnected) return;
       const checked = validateHfRepoInput(raw);
       if (!checked.ok) {
         setHfError(checked.error);
@@ -936,6 +971,10 @@ export function ComponentInspector({
       else applyHfModel(res);
     } catch (err) {
       if (!importField?.isConnected) return;
+      if (err instanceof Error && 'choices' in err && Array.isArray(err.choices)) {
+        setHfChoices(err.choices);
+        return;
+      }
       setHfError(err instanceof Error ? err.message : 'Unable to read the model metadata.');
     } finally {
       setHfLoading(false);
@@ -943,19 +982,26 @@ export function ComponentInspector({
   };
 
   const handleHfPaste = async () => {
+    setHfChoices([]);
     setHfError('');
     setHfEstimate(undefined);
     if (!pasteJson.trim()) {
       setHfError('Paste config.json contents first.');
       return;
     }
+    const importField = document.getElementById(pasteJsonId);
+    setHfLoading(true);
     try {
       const parsed = JSON.parse(pasteJson);
       const { parseHuggingFaceConfigJson } = await import('../../../lib/utils/hfConfigParser');
-      const res = parseHuggingFaceConfigJson(parsed, hfRepoInput || undefined);
+      if (!importField?.isConnected) return;
+      const res = parseHuggingFaceConfigJson(parsed);
       applyHfModel(res);
     } catch (err) {
+      if (!importField?.isConnected) return;
       setHfError(err instanceof Error ? err.message : 'Invalid JSON syntax.');
+    } finally {
+      setHfLoading(false);
     }
   };
 
@@ -980,7 +1026,8 @@ export function ComponentInspector({
                 Connected {nodePlural} ({count}×)
               </span>
               <span className="font-mono text-[10.5px] text-[var(--color-text-muted)]">
-                {Math.round(topology.totalRawVramGB)} GB pooled · {round1(topology.totalUsableVramGB)} GB usable
+                {Math.round(topology.totalRawVramGB)} GB pooled ·{' '}
+                {round1(topology.totalUsableVramGB)} GB usable
               </span>
             </div>
             <div className="flex items-center gap-1">
@@ -1008,7 +1055,8 @@ export function ComponentInspector({
             </div>
           </div>
           <p className="mt-2 font-mono text-[10.5px] text-[var(--color-text-subtle)]">
-            Active fabric: {activeSpec.label} ({activeSpec.bandwidthGBs} GB/s · {activeSpec.hopLatencyMs} ms hop)
+            Active fabric: {activeSpec.label} ({activeSpec.bandwidthGBs} GB/s ·{' '}
+            {activeSpec.hopLatencyMs} ms hop)
           </p>
         </div>
 
@@ -1280,9 +1328,7 @@ export function ComponentInspector({
     </div>
   );
 
-  const editorMeta = editorTarget
-    ? getEditorHeaderMeta(editorTarget, rig, topology, model)
-    : null;
+  const editorMeta = editorTarget ? getEditorHeaderMeta(editorTarget, rig, topology, model) : null;
 
   return (
     <aside
@@ -1316,11 +1362,31 @@ export function ComponentInspector({
           <div
             role="tablist"
             aria-label="Inspector views"
+            onKeyDown={(e) => {
+              const tabs = Array.from(
+                e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]'),
+              );
+              const index = tabs.findIndex((tab) => tab.getAttribute('aria-selected') === 'true');
+              const next =
+                e.key === 'Home'
+                  ? 0
+                  : e.key === 'End'
+                    ? tabs.length - 1
+                    : e.key === 'ArrowLeft'
+                      ? (index + tabs.length - 1) % tabs.length
+                      : e.key === 'ArrowRight'
+                        ? (index + 1) % tabs.length
+                        : -1;
+              if (next < 0) return;
+              e.preventDefault();
+              tabs[next].click();
+              tabs[next].focus();
+            }}
             className="grid grid-cols-3 gap-1 rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg)] p-1"
           >
             {(
               [
-                { id: 'overview' as const, label: 'Best Setup' },
+                { id: 'overview' as const, label: 'Overview' },
                 {
                   id: 'runtimes' as const,
                   label: `Runtimes (${runtimeComparisonRows.length || 11})`,
@@ -1335,6 +1401,9 @@ export function ComponentInspector({
                   type="button"
                   role="tab"
                   aria-selected={selected}
+                  tabIndex={selected ? 0 : -1}
+                  id={tabPrefix + tab.id}
+                  aria-controls={tabPrefix + '-panel'}
                   onClick={() => onChangeTab(tab.id)}
                   className={`min-h-[30px] cursor-pointer whitespace-nowrap rounded-lg px-2 py-1 text-[11px] font-semibold tracking-tight transition-all focus-visible:outline-[2px] focus-visible:outline-offset-1 focus-visible:outline-[var(--color-accent)] ${
                     selected
@@ -1351,7 +1420,13 @@ export function ComponentInspector({
       )}
 
       {/* ── SCROLLABLE RAIL BODY ── */}
-      <div className="min-h-0 flex-1 overflow-y-auto p-3.5">
+      <div
+        className="min-h-0 flex-1 overflow-y-auto p-3.5"
+        key={editorTarget?.kind ?? activeTab}
+        id={tabPrefix + '-panel'}
+        role={editorTarget ? undefined : 'tabpanel'}
+        aria-labelledby={editorTarget ? undefined : tabPrefix + activeTab}
+      >
         {/* ═══════════════════════════════════════════════════════════════ */}
         {/* DEFAULT 3-TAB MODE (editorTarget === null)                      */}
         {/* ═══════════════════════════════════════════════════════════════ */}
@@ -1391,7 +1466,12 @@ export function ComponentInspector({
                     )}
                   </div>
 
-                  {activeSim.residentMemory && <ResidentMemoryDetails memory={activeSim.residentMemory} host={activeSim.hostMemory} />}
+                  {activeSim.residentMemory && (
+                    <ResidentMemoryDetails
+                      memory={activeSim.residentMemory}
+                      host={activeSim.hostMemory}
+                    />
+                  )}
 
                   {/* Structured 2-Column Spec Grid */}
                   <dl className="mt-2.5 grid grid-cols-2 gap-1.5">
@@ -1416,7 +1496,8 @@ export function ComponentInspector({
                         KV Cache
                       </dt>
                       <dd className="truncate font-mono text-xs font-semibold text-[var(--color-text)]">
-                        {activeSim.config.kvPrecisionId.toUpperCase()} · {formatCompactGb(activeSim.kvCacheGB)}
+                        {activeSim.config.kvPrecisionId.toUpperCase()} ·{' '}
+                        {formatCompactGb(activeSim.kvCacheGB)}
                       </dd>
                     </div>
                     <div className="rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] px-2.5 py-1.5">
@@ -1467,7 +1548,10 @@ export function ComponentInspector({
                         const rSim = row.bestSimulation!;
                         const pct = Math.max(
                           8,
-                          Math.min(100, Math.round((rSim.estimatedTokPerSec / maxRuntimeTokPerSec) * 100)),
+                          Math.min(
+                            100,
+                            Math.round((rSim.estimatedTokPerSec / maxRuntimeTokPerSec) * 100),
+                          ),
                         );
                         return (
                           <button
@@ -1485,7 +1569,8 @@ export function ComponentInspector({
                                   {row.engine.shortLabel}
                                 </span>
                                 <span className="truncate font-mono text-[10px] text-[var(--color-text-subtle)]">
-                                  {rSim.effectiveQuantLabel} · {rSim.config.kvPrecisionId.toUpperCase()}
+                                  {rSim.effectiveQuantLabel} ·{' '}
+                                  {rSim.config.kvPrecisionId.toUpperCase()}
                                 </span>
                               </div>
                               <span className="shrink-0 font-mono text-xs font-bold tabular-nums text-[var(--color-text)]">
@@ -1529,7 +1614,8 @@ export function ComponentInspector({
                       KV Cache
                     </span>
                     <span className="font-mono text-xs font-bold tabular-nums text-[var(--color-text)]">
-                      {activeSim.config.kvPrecisionId.toUpperCase()} · {formatCompactGb(activeSim.kvCacheGB)}
+                      {activeSim.config.kvPrecisionId.toUpperCase()} ·{' '}
+                      {formatCompactGb(activeSim.kvCacheGB)}
                     </span>
                     <span className="block font-mono text-[9.5px] text-[var(--color-text-subtle)]">
                       Max {formatContextLabel(activeSim.maxSafeContextTokens)}
@@ -1563,7 +1649,8 @@ export function ComponentInspector({
                     {latencyMeta.isSpeculativeAmortized && (
                       <div className="rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] px-2.5 py-1 font-mono text-[10px] text-[var(--color-text-muted)]">
                         {latencyMeta.totalStepMs.toFixed(1)} ms/step ÷{' '}
-                        {latencyMeta.expectedAcceptedTokens.toFixed(2)} tok/step ({latencyMeta.specLabel}) ={' '}
+                        {latencyMeta.expectedAcceptedTokens.toFixed(2)} tok/step (
+                        {latencyMeta.specLabel}) ={' '}
                         <strong className="text-[var(--color-text)]">
                           {formatMsDisplay(latencyMeta.effectiveMsPerTok)} ms/tok
                         </strong>{' '}
@@ -1588,7 +1675,10 @@ export function ComponentInspector({
 
                     <div className="grid grid-cols-2 gap-x-3 gap-y-1 pt-0.5">
                       {latencyMeta.segments.map((seg) => (
-                        <div key={seg.id} className="flex items-center justify-between gap-1 text-[11px]">
+                        <div
+                          key={seg.id}
+                          className="flex items-center justify-between gap-1 text-[11px]"
+                        >
                           <span className="flex min-w-0 items-center gap-1.5 text-[var(--color-text-muted)]">
                             <span
                               className="h-2 w-2 shrink-0 rounded-full"
@@ -1630,7 +1720,10 @@ export function ComponentInspector({
                 {/* Deep Link to Companion VRAM Calculator */}
                 <div className="flex flex-col gap-1">
                   {calculatorLink.differences.map((note) => (
-                    <p key={note} className="text-[11px] leading-relaxed text-[var(--color-text-muted)]">
+                    <p
+                      key={note}
+                      className="text-[11px] leading-relaxed text-[var(--color-text-muted)]"
+                    >
                       {note}
                     </p>
                   ))}
@@ -1639,7 +1732,11 @@ export function ComponentInspector({
                       href={calculatorLink.url}
                       className="inline-flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-xl border border-[var(--color-domain-7)]/45 bg-[var(--color-bg)] px-3 py-2 text-xs font-semibold text-[var(--color-domain-7)] no-underline transition-colors hover:border-[var(--color-domain-7)] hover:bg-[var(--color-bg-subtle)]"
                     >
-                      <span>{calculatorLink.differences.length ? 'Open approximation in VRAM Calculator' : 'Open in VRAM Calculator'}</span>
+                      <span>
+                        {calculatorLink.differences.length
+                          ? 'Open approximation in VRAM Calculator'
+                          : 'Open in VRAM Calculator'}
+                      </span>
                       <span aria-hidden="true">→</span>
                     </a>
                   )}
@@ -1683,9 +1780,7 @@ export function ComponentInspector({
         {!editorTarget && activeTab === 'runtimes' && (
           <div className="flex flex-col gap-3">
             <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--color-text-muted)]">
-              <span>
-                Click any fitting runtime to activate it live on the 2D workbench.
-              </span>
+              <span>Click any fitting runtime to activate it live on the 2D workbench.</span>
               <span className="shrink-0 font-mono text-[10.5px] font-semibold text-[var(--color-domain-4)]">
                 {fittingRuntimeRows.length} fit
               </span>
@@ -1693,7 +1788,8 @@ export function ComponentInspector({
 
             {fittingRuntimeRows.length === 0 ? (
               <div className="rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg)] p-4 text-center text-xs text-[var(--color-text-muted)]">
-                No runtime fits this model at the current context length. Try lowering context in Tune or adding GPU/RAM.
+                No runtime fits this model at the current context length. Try lowering context in
+                Tune or adding GPU/RAM.
               </div>
             ) : (
               <div className="flex flex-col gap-2">
@@ -1702,7 +1798,10 @@ export function ComponentInspector({
                   const isActive = activeSim?.engine.id === row.engine.id;
                   const pct = Math.max(
                     8,
-                    Math.min(100, Math.round((rSim.estimatedTokPerSec / maxRuntimeTokPerSec) * 100)),
+                    Math.min(
+                      100,
+                      Math.round((rSim.estimatedTokPerSec / maxRuntimeTokPerSec) * 100),
+                    ),
                   );
 
                   return (
@@ -1767,7 +1866,8 @@ export function ComponentInspector({
                             : ''}
                         </span>
                         <span>
-                          {rSim.ttftSeconds}s TTFT · max {formatContextLabel(rSim.maxSafeContextTokens)}
+                          {rSim.ttftSeconds}s TTFT · max{' '}
+                          {formatContextLabel(rSim.maxSafeContextTokens)}
                         </span>
                       </div>
 
@@ -1788,7 +1888,10 @@ export function ComponentInspector({
                 </summary>
                 <div className="flex flex-col divide-y divide-[var(--color-border-subtle)] border-t border-[var(--color-border-subtle)] px-3 py-1">
                   {unavailableRuntimeRows.map((row) => (
-                    <div key={row.engine.id} className="flex items-start justify-between gap-2 py-2">
+                    <div
+                      key={row.engine.id}
+                      className="flex items-start justify-between gap-2 py-2"
+                    >
                       <span className="shrink-0 text-[11px] font-semibold text-[var(--color-text-muted)]">
                         {row.engine.shortLabel}
                       </span>
@@ -1900,7 +2003,10 @@ export function ComponentInspector({
             {/* 3. Context Length Slider + Quick Pills */}
             <div className="flex flex-col gap-2 rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg)] p-3">
               <div className="flex items-center justify-between gap-2">
-                <label htmlFor={ctxSliderId} className="text-[11px] font-semibold text-[var(--color-text)]">
+                <label
+                  htmlFor={ctxSliderId}
+                  className="text-[11px] font-semibold text-[var(--color-text)]"
+                >
                   Target Context
                 </label>
                 <span className="font-mono text-xs font-bold text-[var(--color-accent-text)]">
@@ -1943,10 +2049,10 @@ export function ComponentInspector({
             <div className="flex flex-col gap-2.5">
               <div>
                 <span className="mb-1 block text-[11px] font-semibold text-[var(--color-text)]">
-                  Concurrent Batch Size
+                  Concurrent users
                 </span>
                 <div className="flex flex-wrap gap-1">
-                  {BATCH_SIZE_OPTIONS.map((b) => (
+                  {BATCH_SIZE_OPTIONS.filter((b) => !model.gguf || b === 1).map((b) => (
                     <button
                       key={b}
                       type="button"
@@ -1990,65 +2096,71 @@ export function ComponentInspector({
 
             {/* 5. Speculative Decoding & Workload Style */}
             <div className="grid grid-cols-1 gap-2.5 rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg)] p-3">
-              <div>
-                <span className="mb-1.5 block text-[11px] font-semibold text-[var(--color-text)]">
-                  Speculative Decoding (MTP / DFlash)
-                </span>
-                <div className="grid grid-cols-4 gap-1">
-                  {(
-                    [
-                      { id: 'auto', label: 'Auto' },
-                      { id: 'off', label: 'Off' },
-                      { id: 'mtp', label: 'MTP' },
-                      { id: 'dflash', label: 'DFlash' },
-                    ] as const
-                  ).map((sp) => (
-                    <button
-                      key={sp.id}
-                      type="button"
-                      aria-pressed={speculativePreference === sp.id}
-                      onClick={() => onChangeSpeculativePreference(sp.id)}
-                      className={`min-h-[28px] cursor-pointer rounded-lg border px-2 font-mono text-[11px] font-semibold ${
-                        speculativePreference === sp.id
-                          ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
-                          : 'border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] text-[var(--color-text-muted)]'
-                      }`}
-                    >
-                      {sp.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="flex flex-col gap-2.5">
+              {canSpeculate && (
                 <div>
-                  <span className="mb-1 block text-[10.5px] font-medium text-[var(--color-text-muted)]">
-                    Acceptance Style
+                  <span className="mb-1.5 block text-[11px] font-semibold text-[var(--color-text)]">
+                    Speculative Decoding (MTP / DFlash)
                   </span>
-                  <div className="flex flex-wrap gap-1.5">
+                  <div className="grid grid-cols-4 gap-1">
                     {(
                       [
-                        { id: 'code', label: 'Code (~0.80)' },
-                        { id: 'prose', label: 'Prose (~0.60)' },
+                        { id: 'auto', label: 'Auto' },
+                        { id: 'off', label: 'Off' },
+                        { id: 'mtp', label: 'MTP' },
+                        { id: 'dflash', label: 'DFlash' },
                       ] as const
-                    ).map((wl) => (
-                      <button
-                        key={wl.id}
-                        type="button"
-                        aria-pressed={speculativeWorkload === wl.id}
-                        onClick={() => onChangeSpeculativeWorkload(wl.id)}
-                        className={`min-h-[26px] cursor-pointer rounded-lg border px-2.5 font-mono text-[10.5px] font-semibold ${
-                          speculativeWorkload === wl.id
-                            ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
-                            : 'border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] text-[var(--color-text-muted)]'
-                        }`}
-                      >
-                        {wl.label}
-                      </button>
-                    ))}
+                    )
+                      .filter((sp) =>
+                        sp.id === 'mtp' ? canMtp : sp.id === 'dflash' ? canDflash : true,
+                      )
+                      .map((sp) => (
+                        <button
+                          key={sp.id}
+                          type="button"
+                          aria-pressed={speculativePreference === sp.id}
+                          onClick={() => onChangeSpeculativePreference(sp.id)}
+                          className={`min-h-[28px] cursor-pointer rounded-lg border px-2 font-mono text-[11px] font-semibold ${
+                            speculativePreference === sp.id
+                              ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
+                              : 'border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] text-[var(--color-text-muted)]'
+                          }`}
+                        >
+                          {sp.label}
+                        </button>
+                      ))}
                   </div>
                 </div>
-
+              )}
+              <div className="flex flex-col gap-2.5">
+                {canSpeculate && speculativePreference !== 'off' && (
+                  <div>
+                    <span className="mb-1 block text-[10.5px] font-medium text-[var(--color-text-muted)]">
+                      Acceptance Style
+                    </span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {(
+                        [
+                          { id: 'code', label: 'Code (~0.80)' },
+                          { id: 'prose', label: 'Prose (~0.60)' },
+                        ] as const
+                      ).map((wl) => (
+                        <button
+                          key={wl.id}
+                          type="button"
+                          aria-pressed={speculativeWorkload === wl.id}
+                          onClick={() => onChangeSpeculativeWorkload(wl.id)}
+                          className={`min-h-[26px] cursor-pointer rounded-lg border px-2.5 font-mono text-[10.5px] font-semibold ${
+                            speculativeWorkload === wl.id
+                              ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
+                              : 'border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] text-[var(--color-text-muted)]'
+                          }`}
+                        >
+                          {wl.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
                 <div>
                   <span className="mb-1 block text-[10.5px] font-medium text-[var(--color-text-muted)]">
                     Min Speed (Quality Mode)
@@ -2128,315 +2240,331 @@ export function ComponentInspector({
         {/* ═══════════════════════════════════════════════════════════════ */}
 
         {/* 1. EDIT GPU OR ADD GPU */}
-        {(editorTarget?.kind === 'gpu' || editorTarget?.kind === 'add_gpu') && (() => {
-          const isAddMode = editorTarget.kind === 'add_gpu';
-          const slotIndex = isAddMode ? rig.gpus.length : editorTarget.slotIndex;
-          const resolvedSlot = !isAddMode ? topology.slots[slotIndex] : undefined;
-          const rawSlot = !isAddMode ? rig.gpus[slotIndex] : undefined;
+        {(editorTarget?.kind === 'gpu' || editorTarget?.kind === 'add_gpu') &&
+          (() => {
+            const isAddMode = editorTarget.kind === 'add_gpu';
+            const slotIndex = isAddMode ? rig.gpus.length : editorTarget.slotIndex;
+            const resolvedSlot = !isAddMode ? topology.slots[slotIndex] : undefined;
+            const rawSlot = !isAddMode ? rig.gpus[slotIndex] : undefined;
 
-          return (
-            <div className="flex flex-col gap-3">
-              {!isAddMode && resolvedSlot && rawSlot && (
-                <div className="flex flex-wrap items-center justify-between gap-1.5">
-                  <div className="flex items-center gap-1.5">
-                    {!resolvedSlot.isUnified && (
-                      <button
-                        type="button"
-                        onClick={() => onSelectEditorTarget({ kind: 'cable', slotIndex })}
-                        className="min-h-[28px] cursor-pointer rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] px-2.5 py-0.5 font-mono text-[11px] font-medium text-[var(--color-text-muted)] hover:border-[var(--color-accent)] hover:text-[var(--color-text)]"
-                      >
-                        Bus: {resolvedSlot.hostLink.shortLabel} →
-                      </button>
-                    )}
-                    {!resolvedSlot.isUnified && rig.gpus.length < MAX_GPU_SLOTS && (
-                      <button
-                        type="button"
-                        onClick={() => onSelectEditorTarget({ kind: 'add_gpu' })}
-                        className="min-h-[28px] cursor-pointer rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--color-accent-text)] hover:border-[var(--color-accent)]"
-                      >
-                        + Add GPU
-                      </button>
-                    )}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => handleRemoveSlot(slotIndex)}
-                    className="min-h-[28px] cursor-pointer rounded-lg border border-[var(--color-domain-6)]/45 bg-[var(--color-bg)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--color-domain-6)] hover:bg-[var(--color-domain-6)]/10"
-                  >
-                    Remove
-                  </button>
-                </div>
-              )}
-
-              {/* Connected Nodes & Cluster Link Controls for Unified AI Boxes / Macs */}
-              {!isAddMode && resolvedSlot && rawSlot && resolvedSlot.isUnified && (() => {
-                const count = topology.activeGpuSlots.length;
-                const nodePlural = resolvedSlot.gpu.isAppleSilicon ? 'Macs' : 'Boxes';
-                const resolvedLinkId: ClusterInterconnectId =
-                  rig.clusterInterconnect && rig.clusterInterconnect !== 'auto'
-                    ? rig.clusterInterconnect
-                    : (resolvedSlot.gpu.defaultInterconnect ??
-                      (resolvedSlot.gpu.isAppleSilicon ? 'tb5_120g' : 'nic_200g'));
-                const defaultPct = Math.round((resolvedSlot.gpu.defaultUsableRatio ?? 0.75) * 100);
-                const maxPct = Math.round((resolvedSlot.gpu.maxUsableRatio ?? 0.88) * 100);
-
-                return (
-                  <div className="flex flex-col gap-2.5 rounded-xl border border-[var(--color-accent)]/35 bg-[var(--color-bg)] p-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="min-w-0">
-                        <span className="block text-[11px] font-semibold text-[var(--color-text)]">
-                          Connected {nodePlural}
-                        </span>
-                        <span className="font-mono text-[10px] text-[var(--color-text-muted)]">
-                          {count}× {resolvedSlot.gpu.vramGB} GB = {Math.round(topology.totalRawVramGB)} GB pooled ({round1(topology.totalUsableVramGB)} GB usable)
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-1">
-                        {[1, 2, 3, 4].map((q) => (
-                          <button
-                            key={`ins-u-q-${q}`}
-                            type="button"
-                            aria-pressed={count === q}
-                            onClick={() => handleSetUnifiedNodeCount(q)}
-                            className={`min-h-[26px] cursor-pointer rounded-md border px-1.5 font-mono text-[10.5px] font-semibold ${
-                              count === q
-                                ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
-                                : 'border-[var(--color-border)] bg-[var(--color-bg-elevated)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)]'
-                            }`}
-                          >
-                            {q}×
-                          </button>
-                        ))}
+            return (
+              <div className="flex flex-col gap-3">
+                {!isAddMode && resolvedSlot && rawSlot && (
+                  <div className="flex flex-wrap items-center justify-between gap-1.5">
+                    <div className="flex items-center gap-1.5">
+                      {!resolvedSlot.isUnified && (
                         <button
                           type="button"
-                          aria-label={`Decrease connected ${nodePlural}`}
-                          disabled={count <= 1}
-                          onClick={() => handleSetUnifiedNodeCount(count - 1)}
-                          className="flex h-[26px] w-[26px] cursor-pointer items-center justify-center rounded-md border border-[var(--color-border)] bg-[var(--color-bg-elevated)] font-mono text-xs font-bold text-[var(--color-text)] disabled:opacity-40"
+                          onClick={() => onSelectEditorTarget({ kind: 'cable', slotIndex })}
+                          className="min-h-[28px] cursor-pointer rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] px-2.5 py-0.5 font-mono text-[11px] font-medium text-[var(--color-text-muted)] hover:border-[var(--color-accent)] hover:text-[var(--color-text)]"
                         >
-                          -
+                          Bus: {resolvedSlot.hostLink.shortLabel} →
                         </button>
+                      )}
+                      {!resolvedSlot.isUnified && rig.gpus.length < MAX_GPU_SLOTS && (
                         <button
                           type="button"
-                          aria-label={`Increase connected ${nodePlural}`}
-                          disabled={count >= MAX_GPU_SLOTS}
-                          onClick={() => handleSetUnifiedNodeCount(count + 1)}
-                          className="flex h-[26px] w-[26px] cursor-pointer items-center justify-center rounded-md border border-[var(--color-border)] bg-[var(--color-bg-elevated)] font-mono text-xs font-bold text-[var(--color-text)] disabled:opacity-40"
+                          onClick={() => onSelectEditorTarget({ kind: 'add_gpu' })}
+                          className="min-h-[28px] cursor-pointer rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--color-accent-text)] hover:border-[var(--color-accent)]"
                         >
-                          +
+                          + Add GPU
                         </button>
-                      </div>
+                      )}
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveSlot(slotIndex)}
+                      className="min-h-[28px] cursor-pointer rounded-lg border border-[var(--color-domain-6)]/45 bg-[var(--color-bg)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--color-domain-6)] hover:bg-[var(--color-domain-6)]/10"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                )}
 
-                    {count > 1 && (
-                      <div className="flex flex-col gap-1.5 border-t border-[var(--color-border-subtle)] pt-2">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-mono text-[10px] font-semibold uppercase tracking-wide text-[var(--color-text-subtle)]">
-                            Cluster Link
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => onSelectEditorTarget({ kind: 'cluster_link' })}
-                            className="cursor-pointer font-mono text-[10px] font-semibold text-[var(--color-accent-text)] hover:underline"
-                          >
-                            Compare links →
-                          </button>
-                        </div>
-                        <div className="flex flex-wrap gap-1">
-                          {UNIFIED_CLUSTER_LINKS.map((ic) => {
-                            const active = resolvedLinkId === ic.id;
-                            return (
+                {/* Connected Nodes & Cluster Link Controls for Unified AI Boxes / Macs */}
+                {!isAddMode &&
+                  resolvedSlot &&
+                  rawSlot &&
+                  resolvedSlot.isUnified &&
+                  (() => {
+                    const count = topology.activeGpuSlots.length;
+                    const nodePlural = resolvedSlot.gpu.isAppleSilicon ? 'Macs' : 'Boxes';
+                    const resolvedLinkId: ClusterInterconnectId =
+                      rig.clusterInterconnect && rig.clusterInterconnect !== 'auto'
+                        ? rig.clusterInterconnect
+                        : (resolvedSlot.gpu.defaultInterconnect ??
+                          (resolvedSlot.gpu.isAppleSilicon ? 'tb5_120g' : 'nic_200g'));
+                    const defaultPct = Math.round(
+                      (resolvedSlot.gpu.defaultUsableRatio ?? 0.75) * 100,
+                    );
+                    const maxPct = Math.round((resolvedSlot.gpu.maxUsableRatio ?? 0.88) * 100);
+
+                    return (
+                      <div className="flex flex-col gap-2.5 rounded-xl border border-[var(--color-accent)]/35 bg-[var(--color-bg)] p-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <span className="block text-[11px] font-semibold text-[var(--color-text)]">
+                              Connected {nodePlural}
+                            </span>
+                            <span className="font-mono text-[10px] text-[var(--color-text-muted)]">
+                              {count}× {resolvedSlot.gpu.vramGB} GB ={' '}
+                              {Math.round(topology.totalRawVramGB)} GB pooled (
+                              {round1(topology.totalUsableVramGB)} GB usable)
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-1">
+                            {[1, 2, 3, 4].map((q) => (
                               <button
-                                key={`ins-ic-${ic.id}`}
+                                key={`ins-u-q-${q}`}
                                 type="button"
-                                aria-pressed={active}
-                                onClick={() => handleSetClusterInterconnect(ic.id)}
-                                className={`min-h-[24px] cursor-pointer rounded-md border px-2 py-0.5 font-mono text-[10px] font-semibold ${
-                                  active
+                                aria-pressed={count === q}
+                                onClick={() => handleSetUnifiedNodeCount(q)}
+                                className={`min-h-[26px] cursor-pointer rounded-md border px-1.5 font-mono text-[10.5px] font-semibold ${
+                                  count === q
                                     ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
                                     : 'border-[var(--color-border)] bg-[var(--color-bg-elevated)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)]'
                                 }`}
                               >
-                                {ic.shortLabel}
+                                {q}×
                               </button>
-                            );
-                          })}
+                            ))}
+                            <button
+                              type="button"
+                              aria-label={`Decrease connected ${nodePlural}`}
+                              disabled={count <= 1}
+                              onClick={() => handleSetUnifiedNodeCount(count - 1)}
+                              className="flex h-[26px] w-[26px] cursor-pointer items-center justify-center rounded-md border border-[var(--color-border)] bg-[var(--color-bg-elevated)] font-mono text-xs font-bold text-[var(--color-text)] disabled:opacity-40"
+                            >
+                              -
+                            </button>
+                            <button
+                              type="button"
+                              aria-label={`Increase connected ${nodePlural}`}
+                              disabled={count >= MAX_GPU_SLOTS}
+                              onClick={() => handleSetUnifiedNodeCount(count + 1)}
+                              className="flex h-[26px] w-[26px] cursor-pointer items-center justify-center rounded-md border border-[var(--color-border)] bg-[var(--color-bg-elevated)] font-mono text-xs font-bold text-[var(--color-text)] disabled:opacity-40"
+                            >
+                              +
+                            </button>
+                          </div>
                         </div>
-                      </div>
-                    )}
 
-                    <div className="flex items-center justify-between gap-2 border-t border-[var(--color-border-subtle)] pt-2">
-                      <span className="text-[11px] text-[var(--color-text-muted)]">
-                        Usable GPU Pool ({rig.unifiedOverride ? `${maxPct}% tuned` : `${defaultPct}% default`})
-                      </span>
-                      <button
-                        type="button"
-                        aria-pressed={Boolean(rig.unifiedOverride)}
-                        onClick={() =>
-                          onChangeRig({ ...rig, unifiedOverride: !rig.unifiedOverride })
-                        }
-                        className={`min-h-[26px] cursor-pointer rounded-full border px-2.5 py-0.5 font-mono text-[10.5px] font-semibold ${
-                          rig.unifiedOverride
-                            ? 'border-[var(--color-accent)] bg-[var(--color-accent-subtle)] text-[var(--color-accent-text)]'
-                            : 'border-[var(--color-border)] bg-[var(--color-bg-elevated)] text-[var(--color-text-muted)]'
-                        }`}
-                      >
-                        {rig.unifiedOverride ? `Max (${maxPct}%)` : `Default (${defaultPct}%)`}
-                      </button>
-                    </div>
-                  </div>
-                );
-              })()}
-
-              {/* VRAM Variant + Custom VRAM Override (Cleanly tucked inside GPU Editor!) */}
-              {!isAddMode && resolvedSlot && rawSlot && !resolvedSlot.isUnified && (() => {
-                const siblings =
-                  gpuSiblingsByBaseKey.get(getGpuBaseKey(resolvedSlot.gpu)) ?? [resolvedSlot.gpu];
-                const extraAlts = EXTRA_VRAM_VARIANTS[resolvedSlot.gpu.id] ?? [];
-                return (
-                  <div className="flex flex-col gap-2">
-                    <div className="flex flex-col gap-2 rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg)] p-3">
-                      <div className="flex items-center justify-between gap-2">
-                        <label
-                          htmlFor={gpuCustomVramId}
-                          className="text-[11px] font-semibold text-[var(--color-text)]"
-                        >
-                          VRAM &amp; Custom Override
-                        </label>
-                        {rawSlot.customVramGB !== undefined && (
-                          <button
-                            type="button"
-                            onClick={() => handleUpdateSlotCustomVram(slotIndex, undefined)}
-                            className="cursor-pointer font-mono text-[10px] text-[var(--color-accent-text)] underline"
-                          >
-                            Reset ({resolvedSlot.gpu.vramGB} GB)
-                          </button>
+                        {count > 1 && (
+                          <div className="flex flex-col gap-1.5 border-t border-[var(--color-border-subtle)] pt-2">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-mono text-[10px] font-semibold uppercase tracking-wide text-[var(--color-text-subtle)]">
+                                Cluster Link
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => onSelectEditorTarget({ kind: 'cluster_link' })}
+                                className="cursor-pointer font-mono text-[10px] font-semibold text-[var(--color-accent-text)] hover:underline"
+                              >
+                                Compare links →
+                              </button>
+                            </div>
+                            <div className="flex flex-wrap gap-1">
+                              {UNIFIED_CLUSTER_LINKS.map((ic) => {
+                                const active = resolvedLinkId === ic.id;
+                                return (
+                                  <button
+                                    key={`ins-ic-${ic.id}`}
+                                    type="button"
+                                    aria-pressed={active}
+                                    onClick={() => handleSetClusterInterconnect(ic.id)}
+                                    className={`min-h-[24px] cursor-pointer rounded-md border px-2 py-0.5 font-mono text-[10px] font-semibold ${
+                                      active
+                                        ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
+                                        : 'border-[var(--color-border)] bg-[var(--color-bg-elevated)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)]'
+                                    }`}
+                                  >
+                                    {ic.shortLabel}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
                         )}
-                      </div>
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {extraAlts.map((altGb) => (
-                          <button
-                            key={`alt-${altGb}`}
-                            type="button"
-                            aria-pressed={rawSlot.customVramGB === altGb}
-                            onClick={() => handleUpdateSlotCustomVram(slotIndex, altGb)}
-                            className={`min-h-[26px] cursor-pointer rounded-lg border px-2 font-mono text-[11px] font-semibold ${
-                              rawSlot.customVramGB === altGb
-                                ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
-                                : 'border-[var(--color-border)] bg-[var(--color-bg-elevated)] text-[var(--color-text-muted)]'
-                            }`}
-                          >
-                            {altGb} GB
-                          </button>
-                        ))}
-                        {siblings.map((sib) => (
-                          <button
-                            key={sib.id}
-                            type="button"
-                            aria-pressed={
-                              rawSlot.gpuId === sib.id && rawSlot.customVramGB === undefined
-                            }
-                            onClick={() => handleSelectGpuForSlot(slotIndex, sib)}
-                            className={`min-h-[26px] cursor-pointer rounded-lg border px-2 font-mono text-[11px] font-semibold ${
-                              rawSlot.gpuId === sib.id && rawSlot.customVramGB === undefined
-                                ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
-                                : 'border-[var(--color-border)] bg-[var(--color-bg-elevated)] text-[var(--color-text-muted)]'
-                            }`}
-                          >
-                            {sib.vramGB} GB
-                          </button>
-                        ))}
-                        <div className="ml-auto flex items-center gap-1">
-                          <input
-                            id={gpuCustomVramId}
-                            type="number"
-                            min={4}
-                            max={512}
-                            step={1}
-                            value={customVramDraft}
-                            placeholder={`${resolvedSlot.gpu.vramGB}`}
-                            aria-label="Custom GPU VRAM in GB"
-                            onChange={(e) => {
-                              const raw = e.target.value;
-                              setCustomVramDraft(raw);
-                              const trimmed = raw.trim();
-                              if (!trimmed) {
-                                handleUpdateSlotCustomVram(slotIndex, undefined);
-                                return;
-                              }
-                              const num = Math.round(Number(trimmed));
-                              if (Number.isFinite(num) && num >= 4 && num <= 512) {
-                                handleUpdateSlotCustomVram(slotIndex, num);
-                              }
-                            }}
-                            className="h-7 w-16 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-2 font-mono text-[11px] text-[var(--color-text)] focus:border-[var(--color-accent)] focus:outline-none"
-                          />
-                          <span className="font-mono text-[10px] text-[var(--color-text-subtle)]">
-                            GB
+
+                        <div className="flex items-center justify-between gap-2 border-t border-[var(--color-border-subtle)] pt-2">
+                          <span className="text-[11px] text-[var(--color-text-muted)]">
+                            Usable GPU Pool (
+                            {rig.unifiedOverride ? `${maxPct}% tuned` : `${defaultPct}% default`})
                           </span>
+                          <button
+                            type="button"
+                            aria-pressed={Boolean(rig.unifiedOverride)}
+                            onClick={() =>
+                              onChangeRig({ ...rig, unifiedOverride: !rig.unifiedOverride })
+                            }
+                            className={`min-h-[26px] cursor-pointer rounded-full border px-2.5 py-0.5 font-mono text-[10.5px] font-semibold ${
+                              rig.unifiedOverride
+                                ? 'border-[var(--color-accent)] bg-[var(--color-accent-subtle)] text-[var(--color-accent-text)]'
+                                : 'border-[var(--color-border)] bg-[var(--color-bg-elevated)] text-[var(--color-text-muted)]'
+                            }`}
+                          >
+                            {rig.unifiedOverride ? `Max (${maxPct}%)` : `Default (${defaultPct}%)`}
+                          </button>
                         </div>
                       </div>
-                    </div>
+                    );
+                  })()}
 
-                    <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-3 py-2">
-                      <span className="text-[11px] text-[var(--color-text-muted)]">
-                        Display Primary (-{round1(resolvedSlot.osReserveGB)} GB OS)
-                      </span>
-                      <button
-                        type="button"
-                        aria-pressed={resolvedSlot.isDisplayPrimary}
-                        onClick={() => handleToggleDisplayPrimary(slotIndex)}
-                        className={`min-h-[26px] cursor-pointer rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
-                          resolvedSlot.isDisplayPrimary
-                            ? 'border-[var(--color-domain-5)] bg-[var(--color-warning-subtle)] text-[var(--color-domain-5)]'
-                            : 'border-[var(--color-border)] text-[var(--color-text-subtle)]'
-                        }`}
-                      >
-                        {resolvedSlot.isDisplayPrimary ? 'Primary' : 'Secondary'}
-                      </button>
-                    </div>
-                  </div>
-                );
-              })()}
+                {/* VRAM Variant + Custom VRAM Override (Cleanly tucked inside GPU Editor!) */}
+                {!isAddMode &&
+                  resolvedSlot &&
+                  rawSlot &&
+                  !resolvedSlot.isUnified &&
+                  (() => {
+                    const siblings = gpuSiblingsByBaseKey.get(getGpuBaseKey(resolvedSlot.gpu)) ?? [
+                      resolvedSlot.gpu,
+                    ];
+                    const extraAlts = EXTRA_VRAM_VARIANTS[resolvedSlot.gpu.id] ?? [];
+                    return (
+                      <div className="flex flex-col gap-2">
+                        <div className="flex flex-col gap-2 rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg)] p-3">
+                          <div className="flex items-center justify-between gap-2">
+                            <label
+                              htmlFor={gpuCustomVramId}
+                              className="text-[11px] font-semibold text-[var(--color-text)]"
+                            >
+                              VRAM &amp; Custom Override
+                            </label>
+                            {rawSlot.customVramGB !== undefined && (
+                              <button
+                                type="button"
+                                onClick={() => handleUpdateSlotCustomVram(slotIndex, undefined)}
+                                className="cursor-pointer font-mono text-[10px] text-[var(--color-accent-text)] underline"
+                              >
+                                Reset ({resolvedSlot.gpu.vramGB} GB)
+                              </button>
+                            )}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {extraAlts.map((altGb) => (
+                              <button
+                                key={`alt-${altGb}`}
+                                type="button"
+                                aria-pressed={rawSlot.customVramGB === altGb}
+                                onClick={() => handleUpdateSlotCustomVram(slotIndex, altGb)}
+                                className={`min-h-[26px] cursor-pointer rounded-lg border px-2 font-mono text-[11px] font-semibold ${
+                                  rawSlot.customVramGB === altGb
+                                    ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
+                                    : 'border-[var(--color-border)] bg-[var(--color-bg-elevated)] text-[var(--color-text-muted)]'
+                                }`}
+                              >
+                                {altGb} GB
+                              </button>
+                            ))}
+                            {siblings.map((sib) => (
+                              <button
+                                key={sib.id}
+                                type="button"
+                                aria-pressed={
+                                  rawSlot.gpuId === sib.id && rawSlot.customVramGB === undefined
+                                }
+                                onClick={() => handleSelectGpuForSlot(slotIndex, sib)}
+                                className={`min-h-[26px] cursor-pointer rounded-lg border px-2 font-mono text-[11px] font-semibold ${
+                                  rawSlot.gpuId === sib.id && rawSlot.customVramGB === undefined
+                                    ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
+                                    : 'border-[var(--color-border)] bg-[var(--color-bg-elevated)] text-[var(--color-text-muted)]'
+                                }`}
+                              >
+                                {sib.vramGB} GB
+                              </button>
+                            ))}
+                            <div className="ml-auto flex items-center gap-1">
+                              <input
+                                id={gpuCustomVramId}
+                                type="number"
+                                min={4}
+                                max={512}
+                                step={1}
+                                value={customVramDraft}
+                                placeholder={`${resolvedSlot.gpu.vramGB}`}
+                                aria-label="Custom GPU VRAM in GB"
+                                onChange={(e) => {
+                                  const raw = e.target.value;
+                                  setCustomVramDraft(raw);
+                                  const trimmed = raw.trim();
+                                  if (!trimmed) {
+                                    handleUpdateSlotCustomVram(slotIndex, undefined);
+                                    return;
+                                  }
+                                  const num = Math.round(Number(trimmed));
+                                  if (Number.isFinite(num) && num >= 4 && num <= 512) {
+                                    handleUpdateSlotCustomVram(slotIndex, num);
+                                  }
+                                }}
+                                className="h-7 w-16 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-elevated)] px-2 font-mono text-[11px] text-[var(--color-text)] focus:border-[var(--color-accent)] focus:outline-none"
+                              />
+                              <span className="font-mono text-[10px] text-[var(--color-text-subtle)]">
+                                GB
+                              </span>
+                            </div>
+                          </div>
+                        </div>
 
-              {/* Search & List GPUs */}
-              <div className="relative flex items-center">
-                <label htmlFor={gpuSearchId} className="sr-only">
-                  Search graphics cards
-                </label>
-                <span className="pointer-events-none absolute left-3 flex items-center">
-                  <InspectorSearchIcon />
-                </span>
-                <input
-                  id={gpuSearchId}
-                  type="text"
-                  value={gpuQuery}
-                  onChange={(e) => setGpuQuery(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && filteredGpus.length > 0) {
-                      e.preventDefault();
-                      if (isAddMode) handleAppendGpu(filteredGpus[0]);
-                      else handleSelectGpuForSlot(slotIndex, filteredGpus[0]);
-                    }
-                  }}
-                  placeholder={`Search ${GPU_PRESETS.length} GPUs: RTX 5090, 4090, 3060, M4 Max, H200...`}
-                  className="min-h-[36px] w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-bg)] pl-8 pr-8 text-xs text-[var(--color-text)] placeholder:text-[var(--color-text-subtle)] focus:border-[var(--color-accent)] focus:outline-none"
-                />
-                {gpuQuery && (
-                  <button
-                    type="button"
-                    aria-label="Clear GPU search"
-                    onClick={() => setGpuQuery('')}
-                    className="absolute right-2 flex h-5 w-5 cursor-pointer items-center justify-center rounded-full bg-[var(--color-bg-elevated)] text-xs text-[var(--color-text-muted)]"
-                  >
-                    ×
-                  </button>
-                )}
-              </div>
+                        <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg)] px-3 py-2">
+                          <span className="text-[11px] text-[var(--color-text-muted)]">
+                            Display Primary (-{round1(resolvedSlot.osReserveGB)} GB OS)
+                          </span>
+                          <button
+                            type="button"
+                            aria-pressed={resolvedSlot.isDisplayPrimary}
+                            onClick={() => handleToggleDisplayPrimary(slotIndex)}
+                            className={`min-h-[26px] cursor-pointer rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
+                              resolvedSlot.isDisplayPrimary
+                                ? 'border-[var(--color-domain-5)] bg-[var(--color-warning-subtle)] text-[var(--color-domain-5)]'
+                                : 'border-[var(--color-border)] text-[var(--color-text-subtle)]'
+                            }`}
+                          >
+                            {resolvedSlot.isDisplayPrimary ? 'Primary' : 'Secondary'}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })()}
 
-              <div className="flex flex-wrap gap-1">
-                {GPU_CATEGORY_TABS.filter((c) => !isAddMode || (c !== 'Unified Memory' && c !== 'CPU / System RAM')).map(
-                  (cat) => {
+                {/* Search & List GPUs */}
+                <div className="relative flex items-center">
+                  <label htmlFor={gpuSearchId} className="sr-only">
+                    Search graphics cards
+                  </label>
+                  <span className="pointer-events-none absolute left-3 flex items-center">
+                    <InspectorSearchIcon />
+                  </span>
+                  <input
+                    id={gpuSearchId}
+                    type="text"
+                    value={gpuQuery}
+                    onChange={(e) => setGpuQuery(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && filteredGpus.length > 0) {
+                        e.preventDefault();
+                        if (isAddMode) handleAppendGpu(filteredGpus[0]);
+                        else handleSelectGpuForSlot(slotIndex, filteredGpus[0]);
+                      }
+                    }}
+                    placeholder={`Search ${GPU_PRESETS.length} GPUs: RTX 5090, 4090, 3060, M4 Max, H200...`}
+                    className="min-h-[36px] w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-bg)] pl-8 pr-8 text-xs text-[var(--color-text)] placeholder:text-[var(--color-text-subtle)] focus:border-[var(--color-accent)] focus:outline-none"
+                  />
+                  {gpuQuery && (
+                    <button
+                      type="button"
+                      aria-label="Clear GPU search"
+                      onClick={() => setGpuQuery('')}
+                      className="absolute right-2 flex h-5 w-5 cursor-pointer items-center justify-center rounded-full bg-[var(--color-bg-elevated)] text-xs text-[var(--color-text-muted)]"
+                    >
+                      ×
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap gap-1">
+                  {GPU_CATEGORY_TABS.filter(
+                    (c) => !isAddMode || (c !== 'Unified Memory' && c !== 'CPU / System RAM'),
+                  ).map((cat) => {
                     const active = !gpuQuery.trim() && gpuCat === cat;
                     return (
                       <button
@@ -2456,46 +2584,45 @@ export function ComponentInspector({
                         {shortGpuCategory(cat)}
                       </button>
                     );
-                  },
-                )}
-              </div>
+                  })}
+                </div>
 
-              <div className="flex flex-col gap-1.5">
-                {filteredGpus.map((gpu) => {
-                  const isSelected = !isAddMode && Boolean(rawSlot && gpu.id === rawSlot.gpuId);
-                  return (
-                    <button
-                      key={gpu.id}
-                      type="button"
-                      aria-pressed={isSelected}
-                      onClick={() => {
-                        if (isAddMode) handleAppendGpu(gpu);
-                        else handleSelectGpuForSlot(slotIndex, gpu);
-                      }}
-                      className={`flex min-h-[42px] cursor-pointer items-center justify-between gap-2 rounded-xl border px-3 py-1.5 text-left transition-colors ${
-                        isSelected
-                          ? 'border-[var(--color-accent)] bg-[var(--color-accent-subtle)]'
-                          : 'border-[var(--color-border-subtle)] bg-[var(--color-bg)] hover:border-[var(--color-accent)]/70'
-                      }`}
-                    >
-                      <div className="min-w-0">
-                        <span className="block truncate text-xs font-semibold text-[var(--color-text)]">
-                          {gpu.shortName}
+                <div className="flex flex-col gap-1.5">
+                  {filteredGpus.map((gpu) => {
+                    const isSelected = !isAddMode && Boolean(rawSlot && gpu.id === rawSlot.gpuId);
+                    return (
+                      <button
+                        key={gpu.id}
+                        type="button"
+                        aria-pressed={isSelected}
+                        onClick={() => {
+                          if (isAddMode) handleAppendGpu(gpu);
+                          else handleSelectGpuForSlot(slotIndex, gpu);
+                        }}
+                        className={`flex min-h-[42px] cursor-pointer items-center justify-between gap-2 rounded-xl border px-3 py-1.5 text-left transition-colors ${
+                          isSelected
+                            ? 'border-[var(--color-accent)] bg-[var(--color-accent-subtle)]'
+                            : 'border-[var(--color-border-subtle)] bg-[var(--color-bg)] hover:border-[var(--color-accent)]/70'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <span className="block truncate text-xs font-semibold text-[var(--color-text)]">
+                            {gpu.shortName}
+                          </span>
+                          <span className="block truncate font-mono text-[10px] text-[var(--color-text-subtle)]">
+                            {gpu.bandwidthGBs.toLocaleString()} GB/s · {gpu.category}
+                          </span>
+                        </div>
+                        <span className="shrink-0 font-mono text-xs font-semibold text-[var(--color-accent-text)]">
+                          {isAddMode ? `+ ${gpu.vramGB}G` : `${gpu.vramGB} GB`}
                         </span>
-                        <span className="block truncate font-mono text-[10px] text-[var(--color-text-subtle)]">
-                          {gpu.bandwidthGBs.toLocaleString()} GB/s · {gpu.category}
-                        </span>
-                      </div>
-                      <span className="shrink-0 font-mono text-xs font-semibold text-[var(--color-accent-text)]">
-                        {isAddMode ? `+ ${gpu.vramGB}G` : `${gpu.vramGB} GB`}
-                      </span>
-                    </button>
-                  );
-                })}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
-          );
-        })()}
+            );
+          })()}
 
         {/* 2. EDIT BUS / LINK SPEED OR CLUSTER INTERCONNECT */}
         {editorTarget?.kind === 'cable' && renderCableEditor(editorTarget.slotIndex)}
@@ -2551,7 +2678,10 @@ export function ComponentInspector({
             )}
 
             <div className="flex flex-col gap-1.5">
-              <label htmlFor={cpuSearchId} className="text-[11px] font-semibold text-[var(--color-text)]">
+              <label
+                htmlFor={cpuSearchId}
+                className="text-[11px] font-semibold text-[var(--color-text)]"
+              >
                 Chip-Alias Search
               </label>
               <div className="flex gap-1.5">
@@ -2667,7 +2797,7 @@ export function ComponentInspector({
                         updateCpuOverrides({
                           sockets: sk,
                           numaMode:
-                            sk === 1 ? 'single' : rig.cpuOverrides?.numaMode ?? 'numa_aware',
+                            sk === 1 ? 'single' : (rig.cpuOverrides?.numaMode ?? 'numa_aware'),
                         })
                       }
                       className={`min-h-[26px] cursor-pointer rounded-md border px-2.5 font-mono text-[11px] font-semibold ${
@@ -2785,6 +2915,8 @@ export function ComponentInspector({
                     disabled={hfLoading}
                     onChange={(e) => {
                       setHfEstimate(undefined);
+                      setHfChoices([]);
+                      setHfError('');
                       setHfRepoInput(e.target.value);
                     }}
                     onKeyDown={(e) => {
@@ -2835,6 +2967,27 @@ export function ComponentInspector({
                     </span>
                   )}
                 </div>
+                {hfChoices.length > 0 && (
+                  <select
+                    aria-label="Choose a GGUF file"
+                    className="my-1 w-full min-w-0 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] p-2 text-xs"
+                    value=""
+                    disabled={hfLoading}
+                    onChange={(e) => {
+                      setHfRepoInput(e.target.value);
+                      void handleHfFetch(e.target.value);
+                    }}
+                  >
+                    <option value="" disabled>
+                      Choose a GGUF file
+                    </option>
+                    {hfChoices.map((file) => (
+                      <option key={file.url} value={file.url}>
+                        {file.filename} ({(file.fileSize / 2 ** 30).toFixed(2)} GiB)
+                      </option>
+                    ))}
+                  </select>
+                )}
                 {hfEstimate && (
                   <div role="status" className="text-xs leading-relaxed text-[var(--color-text)]">
                     {hfEstimate.estimateNotice}{' '}
@@ -2851,6 +3004,8 @@ export function ComponentInspector({
                   <div className="flex flex-col gap-1.5">
                     <textarea
                       rows={3}
+                      id={pasteJsonId}
+                      disabled={hfLoading}
                       value={pasteJson}
                       onChange={(e) => setPasteJson(e.target.value)}
                       placeholder='{"num_hidden_layers": 64, ...}'
@@ -2946,7 +3101,10 @@ export function ComponentInspector({
                         {m.shortName}
                       </span>
                       <span className="block truncate font-mono text-[10px] text-[var(--color-text-subtle)]">
-                        {m.isMoE ? `${m.totalParamsB}B-A${m.activeParamsB}B MoE` : `${m.totalParamsB}B Dense`} · {formatContextLabel(m.maxContext)}
+                        {m.isMoE
+                          ? `${m.totalParamsB}B-A${m.activeParamsB}B MoE`
+                          : `${m.totalParamsB}B Dense`}{' '}
+                        · {formatContextLabel(m.maxContext)}
                       </span>
                     </div>
                     {active && (

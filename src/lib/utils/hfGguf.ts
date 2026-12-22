@@ -80,7 +80,18 @@ export function missingArchitecture(paths: string[]) {
   return 'No config.json or complete GGUF file found. Paste the matching config.json to import manually.';
 }
 
-function selectFile(siblings: readonly Record<string, unknown>[], filename?: string) {
+export interface HfGgufChoice {
+  readonly url: string;
+  readonly filename: string;
+  readonly fileSize: number;
+}
+
+function selectFile(
+  repoId: string,
+  revision: string,
+  siblings: readonly Record<string, unknown>[],
+  filename?: string,
+) {
   const paths = siblings.map((s) => s.rfilename).filter((p): p is string => typeof p === 'string');
   if (filename === undefined) {
     const files = paths.filter((p) => ggufFile.test(p));
@@ -92,9 +103,41 @@ function selectFile(siblings: readonly Record<string, unknown>[], filename?: str
         .slice(0, 3)
         .map((p) => p.slice(0, 120))
         .join(', ');
-      throw new Error(
+      // Offer only files with unique paths and verifiable metadata. A selection
+      // remains pinned to this exact snapshot even if main moves before the click.
+      const sizes = new Map<string, number | null>();
+      for (const item of siblings) {
+        const name = item.rfilename;
+        if (typeof name !== 'string') continue;
+        const lfs = item.lfs;
+        const size = lfs && typeof lfs === 'object' && 'size' in lfs ? lfs.size : undefined;
+        const n = item.size ?? size;
+        sizes.set(
+          name,
+          !sizes.has(name) &&
+            typeof n === 'number' &&
+            n >= 24 &&
+            Number.isSafeInteger(n) &&
+            (size == null || size === n)
+            ? n
+            : null,
+        );
+      }
+      const choices: HfGgufChoice[] = [];
+      for (const name of candidates) {
+        const fileSize = sizes.get(name);
+        if (!fileSize) continue;
+        const path = name.split('/').map(encodeURIComponent).join('/');
+        choices.push({
+          filename: name,
+          fileSize,
+          url: 'https://huggingface.co/' + repoId + '/resolve/' + revision + '/' + path,
+        });
+      }
+      const error = new Error(
         `Found ${candidates.length} GGUF files, including ${examples}. Open Files and versions and paste the exact GGUF file URL to choose one.`,
       );
+      throw choices.length ? Object.assign(error, { choices }) : error;
     }
     filename = candidates[0];
   }
@@ -126,9 +169,10 @@ export async function fetchHfGguf(
   beginRange?: () => void,
 ) {
   signal.throwIfAborted();
-  const file = selectFile(siblings, filename);
+
   if (!/^[a-f0-9]{40}$/i.test(revision))
     throw new Error('Cannot pin this GGUF to a Hugging Face revision. Retry the import.');
+  const file = selectFile(repoId, revision, siblings, filename);
   const path = file.filename.split('/').map(encodeURIComponent).join('/');
   const url = `https://huggingface.co/${repoId}/resolve/${revision}/${path}`;
 
