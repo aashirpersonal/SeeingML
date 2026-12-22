@@ -85,7 +85,7 @@ export function llamaKvConversionPerCell(
   return 2 * kvElementsPerTokenPerLayer(model);
 }
 
-interface WorkspaceShard {
+export interface WorkspaceShard {
   readonly layerCount: number;
   readonly conversionBytesPerCell: number;
   readonly cuda?: CudaPromptProfile;
@@ -96,8 +96,10 @@ interface WorkspaceShard {
  * A proxy for other dense profiles or backends. Fusion, allocator rounding,
  * staging and driver allocations preclude a process peak guarantee.
  * shards lists repeating blocks in execution order, including a possible
- * output-only last GPU. An empty list means the fixed -ngl 0 fallback. */
-export function planLlamaWorkspace(
+ * output-only last GPU. An empty list means the fixed -ngl 0 fallback.
+ * For a fixed CPU prefix and device order, deviceAt can price any legal
+ * contiguous shard without constructing the rest of that placement. */
+export function llamaWorkspaceSizing(
   model: DenseArchitecture,
   length: number,
   baseGiB: number,
@@ -140,17 +142,16 @@ export function planLlamaWorkspace(
   const base = baseGiB * GIB;
   const allowance = llamaWorkspaceAllowance(model, length, count, baseGiB);
   const variable = allowance - count * base;
-  let end = 0;
-  let previous = 0;
-  const devices = shards.map(({ layerCount: blocks, conversionBytesPerCell, cuda }, i) => {
-    // The single-card policy retains the whole scratch budget on partial
-    // offload. Split plans round at cumulative boundaries to conserve bytes.
-    const firstLayer = hostLayers + end;
-    end += blocks;
-    const cumulative =
-      i === count - 1 ? allowance : Math.round(base * (i + 1) + (variable * end) / gpuBlocks);
-    const local = cumulative - previous;
-    previous = cumulative;
+  // Round cumulative boundaries before subtracting. A single GPU retains
+  // the entire allowance even when some blocks run on the host.
+  function cumulative(boundary: number, layer: number) {
+    if (boundary === 0) return 0;
+    if (boundary === count) return allowance;
+    return Math.round(base * boundary + (variable * (layer - hostLayers)) / gpuBlocks);
+  }
+  function deviceAt(i: number, firstLayer: number, blocks: number) {
+    const { conversionBytesPerCell, cuda } = shards[i];
+    const local = cumulative(i + 1, firstLayer + blocks) - cumulative(i, firstLayer);
     const runtime = Math.round(base * (i + 1)) - Math.round(base * i);
     // An output-only last GPU leaves the final transformer block on its predecessor.
     const output = i === count - 1;
@@ -177,7 +178,7 @@ export function planLlamaWorkspace(
       kvConversionBytes,
       ...executor(runtime, local, floor, graphReservationBytes),
     };
-  });
+  }
   const host = {
     execution,
     executionBytes,
@@ -197,6 +198,37 @@ export function planLlamaWorkspace(
     hostOutputBytes,
     hostIdBytes,
     host,
+    hostLayers,
+    deviceAt,
+  };
+}
+
+export function planLlamaWorkspace(
+  model: DenseArchitecture,
+  length: number,
+  baseGiB: number,
+  shards: readonly WorkspaceShard[],
+  pipelineAvailable = true,
+  cpu: CpuExecutionProfile = null,
+  dispatch?: CpuDispatch,
+) {
+  const { hostLayers, deviceAt, ...detail } = llamaWorkspaceSizing(
+    model,
+    length,
+    baseGiB,
+    shards,
+    pipelineAvailable,
+    cpu,
+    dispatch,
+  );
+  let first = hostLayers;
+  const devices = shards.map(({ layerCount }, i) => {
+    const device = deviceAt(i, first, layerCount);
+    first += layerCount;
+    return device;
+  });
+  return {
+    ...detail,
     devices,
     deviceBytes: devices.reduce((total, d) => total + d.totalBytes, 0),
   };

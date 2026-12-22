@@ -16,7 +16,8 @@ import {
   residentMemoryFromGiB,
   type ResidentMemory,
 } from '../inference/residentMemory';
-import type { PreloadRequest } from '../inference/preloadMemory';
+import type { PreloadGroupRequest, PreloadRequest } from '../inference/preloadMemory';
+import type { PreloadPlacement } from '../inference/devicePlan';
 import { autoLlamaSplit, planDenseDevices, layerSplitUnits, llamaSplitIssue, tensorIssue, type DevicePlan } from '../inference/devicePlan';
 import { llamaGpuLayerFlag, llamaPlanIssue, planCpuLlama, type CpuLlamaPlan, planSingleLlama, type SingleLlamaPlan } from '../inference/llamaLayers';
 import { llamaCudaAttentionIssue } from '../inference/llamaCudaAttention';
@@ -56,6 +57,7 @@ import {
   getOsEnvSpec,
   hasNativeSparseAttnKernel,
   planPreloadCapacity,
+  planPreloadSplit,
   round1,
   round2,
   round3,
@@ -3154,6 +3156,42 @@ export function getRecipeConfigKey(sim: RigSimulationResult): string {
     sim.resolvedOffloadMode,
     sim.speculative.effectiveMode,
   ].join('|');
+}
+
+/** Resolve nominal topology for compatibility only. Never sort the cards by speed
+ * or select a faster subset behind the caller's measured device bindings. */
+export function simulatePreloadSplit(
+  rig: RigSpec, model: ModelPreset, config: RigRunConfig, request: PreloadGroupRequest,
+  placement?: PreloadPlacement,
+) {
+  const mode = config.offloadMode ?? 'auto';
+  const unsupported = { status: 'unavailable', reason: 'unsupported-profile' } as const;
+  if (rig.gpus.length < 2 || rig.gpus.length > 15 ||
+      Array.from(rig.gpus).some((slot) => !slot || slot.customVramGB !== undefined) ||
+      config.engineId !== 'llamacpp' || (config.batchSize ?? 1) !== 1 || config.kvStreaming ||
+      (config.speculativeMode ?? 'off') !== 'off' ||
+      !['auto', 'vram_only', 'layer_offload', 'cpu_only'].includes(mode)) return unsupported;
+  const topology = resolveRigTopology(rig);
+  const eligibility = topology.engineEligibility.llamacpp;
+  if (topology.osSpec.id !== rig.osEnv || rig.osEnv === 'macos_metal' ||
+      topology.backendMode !== 'cuda' || !eligibility.eligible || !eligibility.fullMultiGpuSpanEligible ||
+      topology.activeGpuSlots.length !== rig.gpus.length ||
+      !Number.isFinite(rig.hostRamGB) || rig.hostRamGB < 4) return unsupported;
+  const selected = placement ?? (mode === 'vram_only' ? { hostLayers: 0 } :
+    mode === 'cpu_only' ? { hostLayers: model.layers } :
+    { hostLayers: 'auto' as const, forceAll: config.forceAllGpus });
+  const choice = selected.hostLayers === 'auto' && selected.forceAll === undefined
+    ? { ...selected, forceAll: config.forceAllGpus } : selected;
+  if ((mode === 'vram_only' && choice.hostLayers !== 0) ||
+      (mode === 'cpu_only' && choice.hostLayers !== model.layers) ||
+      (config.forceAllGpus && (choice.hostLayers === 'auto' ? !choice.forceAll : choice.hostLayers === model.layers)))
+    return unsupported;
+  return planPreloadSplit(model, {
+    slots: rig.gpus.map(({gpuId}, i) => ({gpuId, bandwidthGBs: topology.slots[i].bandwidthGBs})),
+    hostRamGB: rig.hostRamGB,
+    usableHostGiB: topology.usableHostRamGB, contextLength: config.contextLength,
+    quantId: config.quantId, kvPrecisionId: config.kvPrecisionId,
+  }, request, choice);
 }
 
 /** A single pre-load observation applies to this capacity query only. */

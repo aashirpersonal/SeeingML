@@ -17,6 +17,7 @@ import {
   runtimeBudget,
   evaluateResidentMemory,
   largestFittingContext,
+  type DeviceBudget,
   type ResidentMemory,
 } from './residentMemory';
 import { estimateWorkspaceBytes } from './workspace';
@@ -25,12 +26,15 @@ import { llamaWeightLayout, llamaCacheLayout, llamaPlanIssue } from './llamaLaye
 import {
   llamaCacheLength,
   llamaWorkspaceAllowance,
+  llamaWorkspaceSizing,
   llamaKvConversionPerCell,
   type LlamaGpu,
   planLlamaWorkspace,
   type LlamaWorkspace,
 } from './llamaWorkspace';
 import { usesPaddedBuffers } from './llamaAllocation';
+import { decodeLlamaUnits, findLlamaPartition } from './llamaPartition';
+import { llamaCudaAttentionIssue } from './llamaCudaAttention';
 
 interface Device {
   readonly gpu?: LlamaGpu;
@@ -221,7 +225,83 @@ export function autoLlamaSplit(req: Request, forceAll: boolean): DevicePlan | nu
   });
 }
 
-function evaluateSplit(req: Request, solveContext: boolean): DevicePlan | null {
+export type PreloadPlacement =
+  | { readonly hostLayers: number; readonly units?: readonly number[] }
+  | { readonly hostLayers: 'auto'; readonly forceAll?: boolean };
+
+interface ObservedSplit {
+  readonly budgets: readonly DeviceBudget[];
+  readonly units?: readonly number[];
+  readonly headOnly: boolean;
+}
+
+/** Search host prefixes separately. The first CPU block changes the pipeline
+ * and host workspace, so a failure at k=0 cannot rule out larger prefixes. */
+export function planPreloadDevices(
+  req: Request,
+  budgets: readonly DeviceBudget[],
+  choice: PreloadPlacement,
+) {
+  const { model, devices } = req;
+  const n = devices.length;
+  if (
+    req.engine.id !== 'llamacpp' ||
+    n < 2 ||
+    llamaBackendIssue(n) ||
+    budgets.length !== n ||
+    !Number.isSafeInteger(model.layers) ||
+    model.layers < 1 ||
+    model.layers > 256 ||
+    !choice ||
+    req.hostGiB === null
+  )
+    return null;
+  const attention = devices.map((d) => d.gpu && llamaCudaAttentionIssue(model, d.gpu));
+  const auto = choice.hostLayers === 'auto';
+  if (!auto && 'forceAll' in choice) return null;
+  if (
+    auto &&
+    ('units' in choice || (choice.forceAll !== undefined && typeof choice.forceAll !== 'boolean'))
+  )
+    return null;
+  const policy: ObservedSplit = {
+    budgets,
+    units: auto ? undefined : choice.units,
+    headOnly: Boolean(attention[n - 1]),
+  };
+  const solve = (hostLayers: number, context: boolean) =>
+    evaluateSplit({ ...req, hostLayers }, context, policy);
+  function run() {
+    if (!auto && choice.hostLayers === model.layers) return solve(model.layers, true);
+    if (attention.slice(0, -1).some(Boolean)) return null;
+    if (!auto)
+      return Number.isSafeInteger(choice.hostLayers) ? solve(choice.hostLayers, true) : null;
+    const last = model.layers + 1 - n;
+    let fallback: number | undefined;
+    for (let k = 0; k <= last; k++) {
+      const candidate = solve(k, false);
+      if (!candidate) return null;
+      if (candidate.status !== 'oom') return solve(k, true);
+      if (candidate.marginBytes >= 0) fallback ??= k;
+    }
+    if (choice.forceAll) return last < 0 ? null : solve(fallback ?? last, true);
+    const cpu = solve(model.layers, true);
+    return cpu?.status === 'oom' && fallback !== undefined ? solve(fallback, true) : cpu;
+  }
+  const plan = run();
+  if (!plan) return null;
+  // Positive demand with a zero ceiling has no finite utilization ratio.
+  return {
+    ...plan,
+    maxUtilization: Number.isFinite(plan.maxUtilization) ? plan.maxUtilization : null,
+  };
+}
+
+function evaluateSplit(
+  req: Request,
+  solveContext: boolean,
+  measured?: ObservedSplit,
+): DevicePlan | null {
   const { model, weights, devices, engine, contextLength, batchSize } = req;
   const count = devices.length;
   const hostLayers = req.hostLayers ?? 0;
@@ -254,13 +334,15 @@ function evaluateSplit(req: Request, solveContext: boolean): DevicePlan | null {
     repeating > total
   )
     return null;
-  const budgets = devices.map((d) =>
-    runtimeBudget(
-      deviceBudget(d.rawVramGB, Math.min(d.osReserveGB, d.rawVramGB - 0.5), 1),
-      engine.id,
-      req.utilization,
-    ),
-  );
+  const budgets =
+    measured?.budgets ??
+    devices.map((d) =>
+      runtimeBudget(
+        deviceBudget(d.rawVramGB, Math.min(d.osReserveGB, d.rawVramGB - 0.5), 1),
+        engine.id,
+        req.utilization,
+      ),
+    );
 
   const layerCache = tensor ? null : llamaCacheLayout(model, req.precision);
   const prefixBytes =
@@ -306,7 +388,7 @@ function evaluateSplit(req: Request, solveContext: boolean): DevicePlan | null {
   // Choose a candidate with the inherited split policy. Evaluate the graph
   // on each resulting executor before deciding whether the split fits.
   const base = engine.vramRuntimeOverheadGB * GIB;
-  const counts = cpuOnly
+  let counts = cpuOnly
     ? devices.map(() => 0)
     : tensor
       ? devices.map(() => model.layers)
@@ -329,18 +411,72 @@ function evaluateSplit(req: Request, solveContext: boolean): DevicePlan | null {
   const padded =
     !tensor &&
     devices.every((d) => usesPaddedBuffers(d.gpu) && d.gpu?.vendor === devices[0].gpu?.vendor);
-  const placement = cpuOnly
-    ? []
-    : counts.map((layerCount, i) => ({
-        layerCount,
-        cuda: padded ? cudaPromptProfile(model, weights, req.precision, devices[i].gpu) : null,
-        conversionBytesPerCell: padded
-          ? llamaKvConversionPerCell(model, req.precision, devices[i].gpu)
-          : 0,
-      }));
+  const placementFor = (counts: readonly number[]) =>
+    cpuOnly
+      ? []
+      : counts.map((layerCount, i) => ({
+          layerCount,
+          cuda: padded ? cudaPromptProfile(model, weights, req.precision, devices[i].gpu) : null,
+          conversionBytesPerCell: padded
+            ? llamaKvConversionPerCell(model, req.precision, devices[i].gpu)
+            : 0,
+        }));
   const cpuProfile = layerCache
     ? cpuExecutionProfile(model, weights, req.precision, hostLayers)
     : null;
+  const byLayer = (bytes: number, first: number, last: number) =>
+    Math.round(bytes * (last / model.layers)) - Math.round(bytes * (first / model.layers));
+  const shardWeights = (i: number, first: number, last: number) => {
+    if (tensor) return equalPart(total + replicatedProjectionBytes, count, i);
+    const offsets = weights.gguf?.blockOffsets;
+    const blockBytes = offsets ? offsets[last] - offsets[first] : byLayer(repeating, first, last);
+    const hasOutput = !cpuOnly && i === count - 1;
+    return (
+      blockBytes +
+      (last > first ? shared : 0) +
+      (hasOutput ? output : 0) +
+      (padded ? padding(first, last, hasOutput) : 0)
+    );
+  };
+  const shardCache = (cache: number, i: number, first: number, last: number) =>
+    tensor
+      ? equalPart(cache, count, i)
+      : byLayer(cache, first, last) +
+        (padded && layerCache ? (last - first) * layerCache.paddingPerLayer : 0);
+  const baseCache = cacheAt(contextLength);
+  if (measured?.units !== undefined) {
+    const exact = decodeLlamaUnits(measured.units, gpuLayers, count);
+    if (!exact || (measured.headOnly && exact[count - 1] > 0)) return null;
+    counts = exact;
+  } else if (measured && !cpuOnly) {
+    if (measured.headOnly) {
+      counts[count - 2] += counts[count - 1];
+      counts[count - 1] = 0;
+    }
+    const sizing = llamaWorkspaceSizing(
+      model,
+      contextLength,
+      engine.vramRuntimeOverheadGB,
+      placementFor(counts),
+      true,
+      cpuProfile,
+    );
+    const fits = (i: number, first: number, end: number) => {
+      if (measured.headOnly && i === count - 1 && first !== end) return false;
+      const remaining =
+        budgets[i].usableBytes - shardWeights(i, first, end) - shardCache(baseCache, i, first, end);
+      return remaining >= 0 && sizing.deviceAt(i, first, end - first).totalBytes <= remaining;
+    };
+    let start = hostLayers;
+    const preferred = counts.every((blocks, i) => {
+      const first = start;
+      start += blocks;
+      return fits(i, first, start);
+    });
+    // Preserve a concrete overflowing proposal for diagnosis if no partition fits.
+    if (!preferred) counts = findLlamaPartition(model.layers, hostLayers, count, fits) ?? counts;
+  }
+  const placement = placementFor(counts);
   const workspaceAt = (n: number) => {
     const detail = layerCache
       ? planLlamaWorkspace(model, n, engine.vramRuntimeOverheadGB, placement, true, cpuProfile)
@@ -376,32 +512,20 @@ function evaluateSplit(req: Request, solveContext: boolean): DevicePlan | null {
     const first = start;
     start += counts[i];
     const last = start;
-    const byLayer = (bytes: number) =>
-      Math.round(bytes * (last / model.layers)) - Math.round(bytes * (first / model.layers));
-    const offsets = weights.gguf?.blockOffsets;
-    const blockBytes = offsets ? offsets[last] - offsets[first] : byLayer(repeating);
-    const hasOutput = !cpuOnly && i === count - 1;
-    const weightsBytes = tensor
-      ? equalPart(total + replicatedProjectionBytes, count, i)
-      : blockBytes +
-        (counts[i] > 0 ? shared : 0) +
-        (hasOutput ? output : 0) +
-        (padded ? padding(first, last, hasOutput) : 0);
-    const extraCache = padded && layerCache ? counts[i] * layerCache.paddingPerLayer : 0;
+    const weightsBytes = shardWeights(i, first, last);
     return {
       slotIndex: d.slotIndex,
       layerCount: counts[i],
       memoryAt: (cache: number, work: ReturnType<typeof workspaceAt>) =>
         evaluateResidentMemory(budgets[i], {
           weightsBytes,
-          cacheBytes: tensor ? equalPart(cache, count, i) : byLayer(cache) + extraCache,
+          cacheBytes: shardCache(cache, i, first, last),
           workspaceBytes: cpuOnly
             ? 0
             : (work.detail?.devices[i].totalBytes ?? equalPart(work.total, count, i)),
         }),
     };
   });
-  const baseCache = cacheAt(contextLength);
   const workspaceBytes = work.total;
   const rows = shards.map((s) => ({
     slotIndex: s.slotIndex,
@@ -413,7 +537,9 @@ function evaluateSplit(req: Request, solveContext: boolean): DevicePlan | null {
   const weightsBytes = rows.reduce((sum, r) => sum + r.memory.allocations.weightsBytes, 0);
   const usableBytes = rows.reduce((sum, r) => sum + r.memory.budget.usableBytes, 0);
   const maxUtilization = Math.max(
-    ...rows.map((r) => r.memory.requiredBytes / r.memory.budget.usableBytes),
+    ...rows.map((r) =>
+      r.memory.requiredBytes ? r.memory.requiredBytes / r.memory.budget.usableBytes : 0,
+    ),
   );
   const status =
     host?.status === 'oom' || limiting.memory.marginBytes < 0
@@ -466,7 +592,7 @@ function evaluateSplit(req: Request, solveContext: boolean): DevicePlan | null {
 
 // Integers summing to GPU blocks + 1 avoid drifting across a layer boundary when
 // rendering percentages. A decimal percentage is only for display.
-export function layerSplitUnits(plan: DevicePlan) {
+export function layerSplitUnits(plan: Pick<DevicePlan, 'workspace' | 'devices'>) {
   if (plan.workspace?.devices.length === 0) return [];
   return plan.devices.map((d, i) => d.layerCount + Number(i === plan.devices.length - 1));
 }
