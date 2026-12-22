@@ -185,11 +185,14 @@ test('the fixed MoE estimate stays scoped to the two presets and supported modes
   for (const quantId of ['fp16', 'q8_0', 'q6_k', 'q4_k_m'] as const)
     for (const kvPrecisionId of ['fp16', 'q8', 'q4'] as const)
       assert.ok(calculate({ ...qwen, quantId, kvPrecisionId }).devicePlan?.moe);
+  const server = calculate({ ...qwen, batchSize: 2 });
+  assert.ok(server.devicePlan?.moe);
+  assert.match(server.runCommand, /llama-server .* -np 2 -c 16384 /);
   const controls: Partial<CalculatorState>[] = [
     { gpuCount: 1 },
     { gpuId: 'custom' },
     { gpuId: 'rx-7900-xtx-24' },
-    { batchSize: 2 },
+    { batchSize: 257 },
     { modelId: 'qwen-3-omni-30b-a3b' },
     { modelId: 'llama-3.1-8b' },
     { runtime: 'ollama' },
@@ -202,4 +205,30 @@ test('the fixed MoE estimate stays scoped to the two presets and supported modes
   ];
   for (const variant of controls)
     assert.equal(calculate({ ...qwen, ...variant }).devicePlan?.moe, undefined);
+});
+
+test('parallel capacity returns zero when even the first page is too large', () => {
+  for (const variant of [
+    { ...qwen, gpuCount: 1, gpuId: 'rtx-3060-12' },
+    { ...mixtral, modelId: 'llama-3.3-70b' },
+  ]) {
+    const result = replay({ ...variant, batchSize: 2 });
+    assert.equal(result.status, 'oom');
+    assert.equal(result.maxSafeContextTokens, 0);
+    assert.equal(result.estimatedTokPerSec, null);
+    assert.doesNotMatch(result.runCommand, /llama-(server|cli)/);
+  }
+});
+
+test('parallel single-card MoE keeps the display reserve and charges each slot', () => {
+  const result = replay({
+    ...qwen, gpuCount: 1, gpuId: 'rtx-4090-24', gpuReserveGiB: 0.5, batchSize: 3,
+    contextLength: 8193,
+  });
+  assert.ok(result.devicePlan?.moe);
+  assert.equal(result.devicePlan.usableBytes, 23.5 * GIB);
+  assert.equal(result.devicePlan.cacheBytes, 8448 * 3 * 48 * 2 * 4 * 128 * 2);
+  assert.match(result.runCommand, /llama-server .* -np 3 -c 24579 /);
+  assert.match(result.runCommand, /--no-kv-unified --kv-unified-per-slot 8193/);
+  assert.doesNotMatch(result.runCommand, /--tensor-split/);
 });

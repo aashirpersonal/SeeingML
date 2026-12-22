@@ -17,6 +17,7 @@ import {
 } from './cache';
 import { tensorPaddingBytes, usesPaddedBuffers } from './llamaAllocation';
 import { evaluateHostMemory } from './hostMemory';
+import { LLAMA_MAX_SLOTS } from './llamaContext';
 import {
   GIB,
   evaluateResidentMemory,
@@ -118,6 +119,20 @@ export function llamaWeightLayout(weights: WeightBuckets, tied: boolean) {
   };
 }
 
+// Per-user lengths are padded before multiplication. The base K and V
+// tensors include every stream, while rotations and tail padding occur once.
+export function validLlamaSlots(slots: number, length: number) {
+  return (
+    slots === 1 ||
+    (Number.isInteger(slots) &&
+      slots > 1 &&
+      slots <= LLAMA_MAX_SLOTS &&
+      Number.isSafeInteger(length) &&
+      length >= 256 &&
+      llamaCacheLength(length) * slots <= 0x7fff_ffff)
+  );
+}
+
 /** The CPU-only path uses the same page, rotation and host-workspace
  * policies as zero GPU layers. Reuse it for hints and context curves. */
 export function cpuLlamaLayout(
@@ -125,8 +140,11 @@ export function cpuLlamaLayout(
   weights: WeightBuckets,
   precision: KvPrecisionId,
   dispatch?: CpuDispatch,
+  batchSize = 1,
 ) {
   if (
+    !validLlamaSlots(batchSize, 256) ||
+    (batchSize > 1 && dispatch !== undefined) ||
     !uniformAttention(model) ||
     weights.sparseTableGB ||
     llamaPlanIssue(model, precision) ||
@@ -139,8 +157,10 @@ export function cpuLlamaLayout(
   const configured = dispatch && profile ? cpuExecution(profile, 256, dispatch) : null;
   if (dispatch !== undefined && !configured) return null;
   const cache = llamaCacheLayout(model, precision);
-  const cacheAt = (n: number) => cache.hostTables + model.layers * cache.perLayerAt(n);
-  const workAt = (n: number) => planLlamaWorkspace(model, n, 0.25, [], true, profile, dispatch);
+  const cacheAt = (n: number) =>
+    cache.hostTables + model.layers * cache.perLayerAt(llamaCacheLength(n) * batchSize);
+  const workAt = (n: number) =>
+    planLlamaWorkspace(model, n, 0.25, [], true, profile, dispatch, batchSize);
   // A repacked duplicate head is persistent weight storage, outside the reusable workspace.
   const weightsBytes =
     Math.round(weights.totalWeightsGB * GIB) + (configured?.extraWeightBytes ?? 0);
@@ -155,15 +175,17 @@ export function planCpuLlama(
   contextLength: number,
   usableGiB: number,
   dispatch?: CpuDispatch,
+  batchSize = 1,
 ) {
   if (
+    !validLlamaSlots(batchSize, contextLength) ||
     !Number.isFinite(usableGiB) ||
     usableGiB <= 0 ||
     !Number.isSafeInteger(contextLength) ||
     contextLength < 256
   )
     return null;
-  const layout = cpuLlamaLayout(model, weights, precision, dispatch);
+  const layout = cpuLlamaLayout(model, weights, precision, dispatch, batchSize);
   if (!layout) return null;
   const workspace = layout.workAt(contextLength);
   const host = evaluateHostMemory(
@@ -186,6 +208,7 @@ interface SingleRequest {
   readonly budget: DeviceBudget;
   readonly hostGiB: number | null;
   readonly contextLength: number;
+  readonly batchSize?: number;
   readonly precision: KvPrecisionId;
   readonly baseGiB: number;
   readonly gpu: LlamaGpu;
@@ -203,9 +226,10 @@ export function llamaGpuLayerFlag(layers: number, cpu: number) {
  * Reserve the full estimated GPU workspace while any layers run there.
  * Host staging and scratch beyond the graph estimate remain unknown. */
 export function planSingleLlama(req: SingleRequest) {
-  const { model, weights, budget, contextLength, baseGiB } = req;
+  const { model, weights, budget, contextLength, baseGiB, batchSize = 1 } = req;
   if (
     budget.pool !== 'discrete' ||
+    !validLlamaSlots(batchSize, contextLength) ||
     !uniformAttention(model) ||
     weights.sparseTableGB ||
     llamaPlanIssue(model, req.precision)
@@ -215,6 +239,7 @@ export function planSingleLlama(req: SingleRequest) {
   if (!Number.isSafeInteger(w.total) || w.repeating <= 0 || w.repeating > w.total) return null;
   const cache = llamaCacheLayout(model, req.precision);
   const padded = usesPaddedBuffers(req.gpu);
+  const cellsAt = (n: number) => llamaCacheLength(n) * batchSize;
   const conversionBytesPerCell = llamaKvConversionPerCell(model, req.precision, req.gpu);
   const cuda = cudaPromptProfile(model, weights, req.precision, req.gpu);
   const blocks = model.layers;
@@ -232,11 +257,13 @@ export function planSingleLlama(req: SingleRequest) {
       k === blocks ? [] : [{ layerCount: blocks - k, conversionBytesPerCell, cuda }],
       true,
       cpuProfile,
+      undefined,
+      batchSize,
     );
   const gpuRequired = (k: number, n: number, work = workspaceAt(k, n)) =>
     k === blocks
       ? 0
-      : gpuWeights(k) + (blocks - k) * cache.perLayerAt(n, padded) + work.deviceBytes;
+      : gpuWeights(k) + (blocks - k) * cache.perLayerAt(cellsAt(n), padded) + work.deviceBytes;
   // Check exact bytes instead of rounding the overflow into a layer count.
   // Each additional CPU block removes its own KV as well as its weights.
   let low = 0,
@@ -253,7 +280,7 @@ export function planSingleLlama(req: SingleRequest) {
       : Math.min(blocks, Math.max(0, Math.trunc(req.hostLayers)));
   const gpu = blocks - cpu;
   const hostWeights = gpu === 0 ? w.total : w.input + prefix(cpu) + (cpu > 0 ? w.shared : 0);
-  const hostCache = (n: number) => cache.hostTables + cpu * cache.perLayerAt(n);
+  const hostCache = (n: number) => cache.hostTables + cpu * cache.perLayerAt(cellsAt(n));
   const cpuProfile = cpuExecutionProfile(model, weights, req.precision, cpu);
   const workspace = workspaceAt(cpu, contextLength, cpuProfile);
   const host = evaluateHostMemory(
@@ -266,7 +293,7 @@ export function planSingleLlama(req: SingleRequest) {
     budget,
     {
       weightsBytes: gpuWeights(cpu),
-      cacheBytes: gpu * cache.perLayerAt(contextLength, padded),
+      cacheBytes: gpu * cache.perLayerAt(cellsAt(contextLength), padded),
       workspaceBytes: workspace.deviceBytes,
     },
     host.requiredBytes,
@@ -300,7 +327,7 @@ export function planSingleLlama(req: SingleRequest) {
     devicePaddingBytes:
       padded && gpu > 0 ? w.padding(cpu, blocks, true) + gpu * cache.paddingPerLayer : 0,
     allocatedTokens: llamaCacheLength(contextLength),
-    blockCacheBytes: cpu * cache.perLayerAt(contextLength) + memory.allocations.cacheBytes,
+    blockCacheBytes: cpu * cache.perLayerAt(cellsAt(contextLength)) + memory.allocations.cacheBytes,
     gpuLayerFlag: llamaGpuLayerFlag(blocks, cpu),
   };
 }

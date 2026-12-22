@@ -5,10 +5,10 @@ import type { ModelPreset } from '../utils/llmVramEngine';
 import type { KvPrecisionId } from './cache';
 import type { DevicePlan } from './devicePlan';
 import { evaluateHostMemory } from './hostMemory';
-import { LLAMA_UBATCH, llamaCacheLength } from './llamaContext';
-import { llamaCacheLayout } from './llamaLayers';
+import { LLAMA_UBATCH, llamaCacheLength, llamaServerContext } from './llamaContext';
+import { llamaCacheLayout, validLlamaSlots } from './llamaLayers';
 import { findLlamaPartition } from './llamaPartition';
-import { llamaTextOutput } from './llamaOutput';
+import { llamaOutputBuffers, llamaTextOutput } from './llamaOutput';
 import { llamaKvConversionPerCell, llamaWorkspaceAllowance, type LlamaGpu } from './llamaWorkspace';
 import { moeWeightLayout, residentMoeProfile } from './moeWeights';
 import { deviceBudget, evaluateResidentMemory, GIB, largestFittingContext } from './residentMemory';
@@ -27,6 +27,7 @@ interface Request {
     readonly osReserveGB: number;
   }[];
   readonly contextLength: number;
+  readonly batchSize?: number;
   readonly hostGiB: number | null;
   readonly ratios?: readonly number[];
   /** Try a new cut only when pricing the proposal fails. */
@@ -62,14 +63,15 @@ export function moeLayerUnits(layers: number, ratios: readonly number[]) {
   });
 }
 
-/** Conditional single-sequence estimate at one immutable integer cut.
+/** Conditional resident estimate at one immutable integer cut.
  * This never calls the dense FFN graph model. Buffers for runtime pools,
  * custom tensor overrides and startup staging cannot be inferred from a preset. */
 export function planResidentMoe(req: Request): DevicePlan | null {
   const { model, quantId, precision, devices, contextLength, hostGiB, engine } = req;
+  const slots = req.batchSize ?? 1;
   const p = residentMoeProfile(model, quantId, precision);
   if (
-    !p ||
+    !p || !validLlamaSlots(slots, contextLength) ||
     engine.id !== 'llamacpp' ||
     !Number.isSafeInteger(contextLength) ||
     contextLength < 256 ||
@@ -93,7 +95,7 @@ export function planResidentMoe(req: Request): DevicePlan | null {
     )
   )
     return null;
-  const units = moeLayerUnits(p.layers, req.ratios ?? devices.map(() => 1));
+  const units = devices.length === 1 && slots > 1 && !req.ratios ? [p.layers + 1] : moeLayerUnits(p.layers, req.ratios ?? devices.map(() => 1));
   if (!units || units.length !== devices.length) return null;
   const cache = llamaCacheLayout(model, precision);
   const weights = moeWeightLayout(p);
@@ -126,38 +128,42 @@ export function planResidentMoe(req: Request): DevicePlan | null {
   }
   let shards = place(units.map((n, i) => n - Number(cards[i].output)));
 
-  // Causal prompt with one gathered row. Four pipeline copies are assumed
+  // Gather one output per slot. Four pipeline copies are assumed
   // for standard multi-GPU CUDA. Only the active experts contribute to the
   // live GLU and MUL_MAT_ID outputs. All experts stay in weights above.
   const { hidden: h, active: k, expertWidth: f } = p;
   const ffnRow = 4 * (h + Math.max(3 * f * k, (f + h) * k));
   function costs(n: number) {
     const cells = llamaCacheLength(n);
-    const { batchTokens, hostIdBytes, hostOutputBytes } = llamaTextOutput(model.vocabSize, n);
-    const rows = Math.min(LLAMA_UBATCH, batchTokens);
+    const server = slots > 1 ? llamaServerContext(n, slots) : null;
+    const { batchTokens, hostIdBytes, hostOutputBytes } = server
+      ? llamaOutputBuffers(model.vocabSize, server)!
+      : llamaTextOutput(model.vocabSize, n);
+    const rows = server?.prefill.tokens ?? Math.min(LLAMA_UBATCH, batchTokens);
+    const copies = devices.length === 1 ? 1 : 4;
     const hidden = 4 * rows * h;
     const shared = 2 * cells * rows + 20 * rows;
-    const input = shared + 4 + 2 * hidden + 16 * rows;
-    const hostWorkspace = 4 * input + 2 * hidden + hostIdBytes + hostOutputBytes;
+    const input = shared + 4 * slots + 2 * hidden + 16 * rows;
+    const hostWorkspace = copies * input + 2 * hidden + hostIdBytes + hostOutputBytes;
     const variable = Math.max(
       0,
-      llamaWorkspaceAllowance(model, n, devices.length, engine.vramRuntimeOverheadGB) -
+      llamaWorkspaceAllowance(model, rows, devices.length, engine.vramRuntimeOverheadGB) -
         runtime * devices.length,
     );
-    const perBlock = cache.perLayerAt(n, true);
+    const perBlock = cache.perLayerAt(cells * slots, true);
     const price = ({ first, layerCount, conversion, output }: ReturnType<typeof shard>) => {
       const finalBlock = first + layerCount === model.layers;
-      const ffn = layerCount ? ffnRow * (finalBlock && layerCount === 1 ? 1 : rows) : 0;
-      const head = output ? 4 * (h + model.vocabSize) : 0;
+      const ffn = layerCount ? ffnRow * (finalBlock && layerCount === 1 ? slots : rows) : 0;
+      const head = output ? 4 * slots * (h + model.vocabSize) : 0;
       const attention =
         8 * rows * model.numHeads * model.headDim +
         (layerCount > 1 ? hidden : 0) +
-        conversion * cells;
+        conversion * cells * slots;
       const crossing =
-        shared + hidden + (first === 0 ? 2 * hidden + 8 * rows : 0) + (finalBlock ? 4 : 0);
+        shared + hidden + (first === 0 ? 2 * hidden + 8 * rows : 0) + (finalBlock ? 4 * slots : 0);
       const graph = layerCount
-        ? 4 * crossing + (first === 0 ? hidden : 0) + Math.max(attention, ffn, head)
-        : 4 * 4 * h + head;
+        ? copies * crossing + (first === 0 ? hidden : 0) + Math.max(attention, ffn, head)
+        : copies * 4 * h * slots + head;
       const workspaceBytes =
         runtime + Math.max(graph, Math.ceil((variable * layerCount) / model.layers));
       return { cacheBytes: layerCount * perBlock, workspaceBytes, graph };
@@ -177,7 +183,7 @@ export function planResidentMoe(req: Request): DevicePlan | null {
   // final card (including a possible head-only cut) is tested explicitly.
   // Keep the chosen cut immutable during the inverse below.
   if (
-    req.repairLayerSplit &&
+    req.repairLayerSplit && devices.length > 1 &&
     host.status !== 'oom' &&
     shards.some(
       (s, i) =>

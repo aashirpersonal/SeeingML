@@ -59,7 +59,8 @@ export function hostPromptReservation(
 
 /** Simultaneous payloads for the dense, causal Llama/Qwen prompt graph at
  * ggml-org/llama.cpp 7b923e60af99239b876f33c192b736623ab573cf. Assume
- * discrete buffers, host token lookup, local RoPE / FA and one output row.
+ * discrete buffers, host token lookup, local RoPE / FA and independent slots.
+ * The last block gathers one row per output before its feed-forward stage.
  * This is a proxy for other dense graphs. Excludes alignment, allocator
  * holes, optional fusion dependencies and allocations outside the graph. */
 export function llamaPromptGraph(
@@ -68,16 +69,17 @@ export function llamaPromptGraph(
   rows: number,
   hostLayers: number,
   schedulerCopies: 1 | 4,
+  outputs = 1,
 ) {
   const { hiddenDim: h, intermediateSize: f, vocabSize: vocab } = model;
   const hidden = 4 * rows * h;
   const queryAndResult = 8 * rows * model.numHeads * model.headDim;
   const maskBytes = 2 * cells * rows;
   // One FP16 mask, position (I32), K and V indices (I64) per block device.
-  // One I32 output selector on the device running the last block.
+  // One I32 selector per output on the device running the last block.
   const shared = maskBytes + rows * (4 + 8 + 8);
-  const selector = 4;
-  const projectionBytes = 4 * (h + vocab);
+  const selector = 4 * outputs;
+  const projectionBytes = 4 * outputs * (h + vocab);
   const attentionBytes = maskBytes + hidden + queryAndResult;
   const ffnRow = 4 * Math.max(h + 3 * f, 2 * h + 2 * f);
   const feedForwardBytes = shared + rows * ffnRow;
@@ -99,7 +101,7 @@ export function llamaPromptGraph(
           2 * hidden +
             Math.max(
               attentionBytes,
-              cpuOnly && hostLayers === 1 ? ffnRow : feedForwardBytes + selector,
+              cpuOnly && hostLayers === 1 ? outputs * ffnRow : feedForwardBytes + selector,
               cpuOnly ? projectionBytes : 0,
             ),
         );
@@ -115,7 +117,7 @@ export function llamaPromptGraph(
     const first = firstLayer === 0;
     const last = firstLayer + blocks === model.layers;
     const head = output ? projectionBytes : 0;
-    const ffn = (last && blocks === 1 ? 1 : rows) * ffnRow;
+    const ffn = (last && blocks === 1 ? outputs : rows) * ffnRow;
     const mixedDup = first ? hidden : 0;
     if (schedulerCopies === 1) {
       if (!blocks) return head;
@@ -129,8 +131,8 @@ export function llamaPromptGraph(
 
     // ggml-backend.cpp:1859–1958,2122–2158, ggml-alloc.c:688–884.
     // One protected set per distinct crossing and receiver. A dedicated
-    // head gets just the gathered hidden row, followed by its weighted norm.
-    if (!blocks) return output ? schedulerCopies * 4 * h + head : 0;
+    // head gets just the gathered hidden rows, followed by its weighted norm.
+    if (!blocks) return output ? schedulerCopies * 4 * h * outputs + head : 0;
     const mixedInputs = first ? 2 * hidden + 8 * rows : 0;
     const slot = shared + hidden + mixedInputs + (last ? selector : 0);
     // The first residual is already in the incoming slot. A later block

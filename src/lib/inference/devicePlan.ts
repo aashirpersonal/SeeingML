@@ -22,7 +22,12 @@ import {
 } from './residentMemory';
 import { estimateWorkspaceBytes } from './workspace';
 import type { WeightBuckets } from './weights';
-import { llamaWeightLayout, llamaCacheLayout, llamaPlanIssue } from './llamaLayers';
+import {
+  llamaWeightLayout,
+  llamaCacheLayout,
+  llamaPlanIssue,
+  validLlamaSlots,
+} from './llamaLayers';
 import {
   llamaCacheLength,
   llamaWorkspaceAllowance,
@@ -265,6 +270,7 @@ export function planPreloadDevices(
   const n = devices.length;
   if (
     req.engine.id !== 'llamacpp' ||
+    req.batchSize !== 1 ||
     n < 2 ||
     llamaBackendIssue(n) ||
     budgets.length !== n ||
@@ -433,7 +439,9 @@ function evaluateSplit(
     !uniformAttention(model) ||
     weights.sparseTableGB ||
     (!tensor &&
-      (engine.id !== 'llamacpp' || batchSize !== 1 || llamaPlanIssue(model, req.precision))) ||
+      (engine.id !== 'llamacpp' ||
+        !validLlamaSlots(batchSize, contextLength) ||
+        llamaPlanIssue(model, req.precision))) ||
     (tensor && tensorIssue(model, count))
   )
     return null;
@@ -458,7 +466,9 @@ function evaluateSplit(
     : cpuOnly
       ? total
       : input + prefixBytes + (hostLayers ? shared : 0);
-  const hostCacheAt = (n: number) => (layerCache ? hostLayers * layerCache.perLayerAt(n) : 0);
+  const cellsAt = (n: number) => llamaCacheLength(n) * batchSize;
+  const hostCacheAt = (n: number) =>
+    layerCache ? hostLayers * layerCache.perLayerAt(cellsAt(n)) : 0;
   const kvHeads =
     model.attentionType === 'mqa'
       ? 1
@@ -480,7 +490,7 @@ function evaluateSplit(
   const allocatedLength = (n: number) => (tensor ? n : llamaCacheLength(n));
   const cacheAt = (n: number) =>
     layerCache
-      ? layerCache.perLayerAt(n) * model.layers
+      ? layerCache.perLayerAt(cellsAt(n)) * model.layers
       : Math.round(
           estimateCacheBytes(model, {
             length: allocatedLength(n),
@@ -507,7 +517,12 @@ function evaluateSplit(
             prefixBytes +
             cacheAt(contextLength) -
             hostCacheAt(contextLength) +
-            llamaWorkspaceAllowance(model, contextLength, count, engine.vramRuntimeOverheadGB) -
+            llamaWorkspaceAllowance(
+              model,
+              contextLength * batchSize,
+              count,
+              engine.vramRuntimeOverheadGB,
+            ) -
             base * count) /
             gpuLayers,
           output,
@@ -579,6 +594,8 @@ function evaluateSplit(
       placementFor(counts),
       true,
       cpuProfile,
+      undefined,
+      batchSize,
     );
     const fits = (i: number, first: number, end: number) => {
       if (headOnly && i === count - 1 && first !== end) return false;
@@ -598,7 +615,16 @@ function evaluateSplit(
   const placement = placementFor(counts);
   const workspaceAt = (n: number) => {
     const detail = layerCache
-      ? planLlamaWorkspace(model, n, engine.vramRuntimeOverheadGB, placement, true, cpuProfile)
+      ? planLlamaWorkspace(
+          model,
+          n,
+          engine.vramRuntimeOverheadGB,
+          placement,
+          true,
+          cpuProfile,
+          undefined,
+          batchSize,
+        )
       : null;
     const total =
       detail?.deviceBytes ??

@@ -2,7 +2,7 @@
 // Proprietary & excluded from the MIT License. See LICENSE-TOOLS for terms.
 
 import type { KvPrecisionId } from '../inference/cache';
-import { LLAMA_BATCH, LLAMA_UBATCH } from '../inference/llamaContext';
+import { LLAMA_BATCH, LLAMA_UBATCH, llamaServerContext } from '../inference/llamaContext';
 
 const llamaCacheTypes: Record<KvPrecisionId, string> = {
   fp16: 'f16',
@@ -83,7 +83,7 @@ export function llamaExecutionFlag(gpuLayers: number) {
   return gpuLayers === 0 ? '--device none' : '--no-op-offload';
 }
 
-export function fixedLlamaFlags(gpuLayers: number, split?: string, cudaCount = 0): string {
+export function fixedLlamaFlags(gpuLayers: number, split?: string, cudaCount = 0, slots = 1): string {
   const placement = split
     ? `--split-mode layer --fit off --tensor-split ${split}`
     : '--split-mode none --fit off';
@@ -94,5 +94,22 @@ export function fixedLlamaFlags(gpuLayers: number, split?: string, cudaCount = 0
     : '';
   const main = gpuLayers > 0 && cudaCount === 1 ? ' --main-gpu 0' : '';
   const kv = gpuLayers > 0 ? ' --kv-offload' : '';
-  return ` ${placement} -b ${LLAMA_BATCH} -ub ${LLAMA_UBATCH} ${llamaExecutionFlag(gpuLayers)}${devices}${main}${kv} -np 1`;
+  return ` ${placement} -b ${LLAMA_BATCH} -ub ${LLAMA_UBATCH} ${llamaExecutionFlag(gpuLayers)}${devices}${main}${kv}${slots === 1 ? ' -np 1' : ''}`;
+}
+
+export const serverMemoryFailure = {
+  label: 'Insufficient memory for concurrent users',
+  command: '# Reduce the number of users or tokens per user before starting the server.',
+} as const;
+
+// Positive -np avoids the server's auto-parallel shared pool. Keep idle
+// prompt history out of host RAM and separate these limits from -b / -ub.
+export function llamaFrontend(length: number, slots: number, fixed: boolean) {
+  if (slots === 1) return { program: 'llama-cli', context: `-c ${length}` };
+  const { requested, slotLimit } = llamaServerContext(length, slots);
+  const sizing = fixed ? '' : `--fit off -b ${LLAMA_BATCH} -ub ${LLAMA_UBATCH} `;
+  return {
+    program: 'llama-server',
+    context: `${sizing}-np ${slots} -c ${requested} --no-kv-unified --kv-unified-per-slot ${slotLimit} --cache-ram 0 --no-cache-idle-slots`,
+  };
 }

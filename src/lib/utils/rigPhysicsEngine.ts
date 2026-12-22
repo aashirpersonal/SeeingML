@@ -22,8 +22,8 @@ import { autoLlamaSplit, planDenseDevices, layerSplitUnits, llamaSplitIssue, ten
 import { llamaGpuLayerFlag, llamaPlanIssue, planCpuLlama, type CpuLlamaPlan, planSingleLlama, type SingleLlamaPlan } from '../inference/llamaLayers';
 import { llamaCudaAttentionIssue } from '../inference/llamaCudaAttention';
 import { planResidentMoe, residentMoeProfile } from '../inference/llamaMoe';
-import { llamaRequestLength } from '../inference/llamaContext';
-import { moeMemoryFailure, fixedLlamaFlags, llamaCacheFlags, llamaExecutionFlag, fixedLlamaModel, llamaModelArgs } from './llamaLaunch';
+import { llamaParallelIssue, llamaCacheLength, llamaRequestLength } from '../inference/llamaContext';
+import { llamaFrontend, serverMemoryFailure, moeMemoryFailure, fixedLlamaFlags, llamaCacheFlags, llamaExecutionFlag, fixedLlamaModel, llamaModelArgs } from './llamaLaunch';
 import { estimateCacheBytes, uniformAttention } from '../inference/cache';
 import { evaluateHostMemory, splitContextLimit, type HostMemory } from '../inference/hostMemory';
 import { boardIssue, ggufIssue, formatIssue, HYPOTHETICAL_KV_SPLIT, modelIssue, placementIssue, unavailableCommand } from '../inference/compatibility';
@@ -2211,9 +2211,11 @@ export function buildRigCliCommand(opts: {
   }
 
   // 11. llama.cpp (default universal engine)
+  const slots = engine.id === 'llamacpp' ? batchSize : 1;
+  const launch = llamaFrontend(config.contextLength, slots, Boolean(opts.singleLlama || opts.fixedLayerPlan));
   const cudaCount = isAllNvidiaUsed && usedGpuSlots.every(s => s.gpu.id !== 'custom') ? usedCount : 0;
-  const splitFlag = opts.singleLlama ? fixedLlamaFlags(opts.singleLlama.gpuLayers, undefined, cudaCount)
-    : opts.fixedLayerPlan ? fixedLlamaFlags(model.layers - offloadLayersUsed, tensorSplitArg ?? undefined, cudaCount)
+  const splitFlag = opts.singleLlama ? fixedLlamaFlags(opts.singleLlama.gpuLayers, undefined, cudaCount, slots)
+    : opts.fixedLayerPlan ? fixedLlamaFlags(model.layers - offloadLayersUsed, usedCount > 1 ? tensorSplitArg ?? undefined : undefined, cudaCount, slots)
     : tensorSplitArg ? ` --tensor-split ${tensorSplitArg}` : '';
   const mainGpuIndex = visibleDevicesPrefix ? 0 : usedSlotIndices[0];
   const mainGpuFlag =
@@ -2233,8 +2235,8 @@ export function buildRigCliCommand(opts: {
     const dioFlag = ssdOffloadedTableGB > 0 ? ' --load-mode dio --lazy-mode on' : '';
     const cpuFlags = splitFlag || ` ${llamaExecutionFlag(0)} -t $(nproc)`;
     return {
-      label: 'llama.cpp CPU-Only Command',
-      command: `${note}llama-cli ${target} -ngl 0${cpuFlags}${numaFlag}${dioFlag} -c ${config.contextLength}${kvLlamaFlag} -fa on${specFlag}`,
+      label: slots > 1 ? 'llama.cpp CPU Server' : 'llama.cpp CPU-Only Command',
+      command: `${note}${launch.program} ${target} -ngl 0${cpuFlags}${numaFlag}${dioFlag} ${launch.context}${kvLlamaFlag} -fa on${specFlag}`,
     };
   }
 
@@ -2247,17 +2249,13 @@ export function buildRigCliCommand(opts: {
         : topology.totalUsableVramGB <= 18
           ? '0.50'
           : '0.25';
-    const isHybridModel = Boolean(
-      model.attentionLayerRatio && model.attentionLayerRatio > 0 && model.attentionLayerRatio < 1,
-    );
-    const npVal = isHybridModel ? 1 : batchSize;
     const spillNote =
       nvmeExpertSpillGB > 0.1
         ? `# WARNING: ${round1(nvmeExpertSpillGB)} GB experts spill to ${topology.storageSpec.shortLabel}\n`
         : '';
     return {
       label: 'llama.cpp ClassLRU MoE Cache Command',
-      command: `${note}${fastSubsetComment}${vulkanNote}${spillNote}${visibleDevicesPrefix}llama-server ${target} -ngl 999 -cmoe --fit off -np ${npVal} --moe-cache-mib ${alignedMib} --moe-cache-cpu-share ${cpuShare} --load-mode mmap --lazy-mode on${otFlag}${splitFlag}${mainGpuFlag}${numaFlag} -c ${config.contextLength}${kvLlamaFlag} -fa on${specFlag}`,
+      command: `${note}${fastSubsetComment}${vulkanNote}${spillNote}${visibleDevicesPrefix}llama-server ${target} -ngl 999 -cmoe${slots === 1 ? ' --fit off -np 1' : ''} --moe-cache-mib ${alignedMib} --moe-cache-cpu-share ${cpuShare} --load-mode mmap --lazy-mode on${otFlag}${splitFlag}${mainGpuFlag}${numaFlag} ${launch.context}${kvLlamaFlag} -fa on${specFlag}`,
     };
   }
 
@@ -2275,7 +2273,6 @@ export function buildRigCliCommand(opts: {
     topology.isUnifiedRig && ssdOffloadedTableGB > 0
       ? ` --load-mode dio --lazy-mode on ${formatLlamaCppOtFlag(model.sparseTableCliPattern)}`
       : '';
-  const npFlag = batchSize > 1 ? ` -np ${batchSize}` : '';
   const unifiedRpcFlag =
     topology.isUnifiedRig && usedCount > 1
       ? ` --rpc ${Array.from({ length: usedCount - 1 }, (_, i) => `node${i + 2}:50052`).join(',')}`
@@ -2285,8 +2282,8 @@ export function buildRigCliCommand(opts: {
     label:
       topology.isUnifiedRig && usedCount > 1
         ? `llama.cpp RPC Cluster Command (${usedCount} Nodes)`
-        : 'llama.cpp Command',
-    command: `${note}${fastSubsetComment}${vulkanNote}${visibleDevicesPrefix}llama-cli ${target} -ngl ${nglFlag}${moeFlag}${otFlag}${dioFlags}${unifiedRpcFlag}${unifiedRpcFlag ? '' : splitFlag}${mainGpuFlag}${numaFlag}${npFlag} -c ${config.contextLength}${kvLlamaFlag} -fa on${specFlag}`,
+        : slots > 1 ? 'llama.cpp Server' : 'llama.cpp Command',
+    command: `${note}${fastSubsetComment}${vulkanNote}${visibleDevicesPrefix}${launch.program} ${target} -ngl ${nglFlag}${moeFlag}${otFlag}${dioFlags}${unifiedRpcFlag}${unifiedRpcFlag ? '' : splitFlag}${mainGpuFlag}${numaFlag} ${launch.context}${kvLlamaFlag} -fa on${specFlag}`,
   };
 }
 
@@ -3327,7 +3324,10 @@ export function simulateRigRun(
   const expertModeError = !model.isMoE &&
     (requestedOffloadMode === 'moe_cache' || requestedOffloadMode === 'moe_cpu_offload')
     ? 'Expert placement requires a mixture-of-experts model.' : null;
-  const artifactError = ggufIssue(model, engine.id, config.quantId, batchSize, contextLength) ??
+  const parallelIssue = engine.id === 'llamacpp'
+    ? llamaParallelIssue(contextLength, batchSize, model.maxContext) : null;
+  const concurrent = engine.id === 'llamacpp' && batchSize > 1;
+  const artifactError = parallelIssue ?? ggufIssue(model, engine.id, config.quantId, batchSize, contextLength) ??
     (model.gguf && requestedSpecMode !== 'off' ? 'Speculative decoding requires a separate verified artifact.' : null);
   const cacheIssue = engine.id === 'llamacpp' ? llamaPlanIssue(model, config.kvPrecisionId) : null;
   const unsupportedFormat = artifactError ?? expertModeError ?? modelIssue(engine.id, model.isMoE) ??
@@ -3389,14 +3389,14 @@ export function simulateRigRun(
 
   // 3. KV cache & SSM fixed state
   const effectivePrefixShare =
-    engine.supportsPrefixCache && batchSize > 1
+    !concurrent && engine.supportsPrefixCache && batchSize > 1
       ? clamp(config.prefixCacheShare ?? 0, 0, 0.85)
       : 0;
   const fixedSsmStateGB = computeFixedSsmStateGB(model, batchSize, effectivePrefixShare);
   const pagingMult = 1 + engine.kvPagingOverheadPct / 100;
   const cacheAt = (length: number, replication = 1) =>
     estimateCacheBytes(model, {
-      length,
+      length: concurrent ? llamaCacheLength(length) : length,
       batch: batchSize,
       precision: config.kvPrecisionId,
       prefixShare: effectivePrefixShare,
@@ -3456,11 +3456,11 @@ export function simulateRigRun(
   // Resolve a single llama.cpp card before selecting offload mode. Using the
   // stored checkpoint size here would put the input embedding on the GPU.
   const planOne = (slot: ResolvedGpuSlot, hostLayers: number | 'auto') =>
-    engine.id === 'llamacpp' && batchSize === 1 && effectiveSpecMode === 'off' &&
+    engine.id === 'llamacpp' && effectiveSpecMode === 'off' &&
     !unsupportedFormat && !canStreamKv && !slot.isUnified && !slot.isCpuOnly
       ? planSingleLlama({
           gpu: slot.gpu,
-          model, weights: buckets, hostLayers, hostGiB: topology.usableHostRamGB,
+          model, weights: buckets, hostLayers, batchSize, hostGiB: topology.usableHostRamGB,
           precision: config.kvPrecisionId, baseGiB: engine.vramRuntimeOverheadGB, contextLength,
           budget: deviceBudget(slot.rawVramGB, Math.min(slot.osReserveGB, slot.rawVramGB - 0.5), 1),
         })
@@ -3561,7 +3561,7 @@ export function simulateRigRun(
   // pooled overflow heuristic can place weights without their KV cache.
   const splitRequest = topology.activeGpuSlots.length > 1 && !topology.isUnifiedRig &&
     !topology.isCpuOnlyRig && fullRigEligibility.eligible && fullRigEligibility.fullMultiGpuSpanEligible &&
-    engine.id === 'llamacpp' && batchSize === 1 && effectiveSpecMode === 'off' &&
+    engine.id === 'llamacpp' && effectiveSpecMode === 'off' &&
     !unsupportedFormat && !canStreamKv && uniformAttention(model) && !buckets.sparseTableGB
     ? {
         model, weights: buckets, devices: topology.activeGpuSlots, engine, contextLength, batchSize,
@@ -4045,20 +4045,23 @@ export function simulateRigRun(
   }
   // A zero-block offload proposal still emits a fully resident launch.
   // True expert offload and ClassLRU have different ownership contracts.
-  const moeProfile = model.isMoE && engine.id === 'llamacpp' && batchSize === 1 &&
-    effectiveSpecMode === 'off' && usedSlots.length > 1 && supportsOrderedCudaRig(topology) &&
+  const moeProfile = model.isMoE && engine.id === 'llamacpp' &&
+    effectiveSpecMode === 'off' && ((usedSlots.length > 1 && supportsOrderedCudaRig(topology)) ||
+      (concurrent && topology.activeGpuSlots.length === 1 && usedSlots.length === 1 &&
+       topology.backendMode === 'cuda' && usedSlots[0].gpu.id !== 'custom' &&
+       rig.gpus[0].customVramGB === undefined)) &&
     !unsupportedFormat && !config.kvStreaming && !offloadLayersUsed && !moeOffloadLayersUsed &&
     !coldExpertsGB && !requiredHostRamGB && !offloadedTableGB && !ssdOffloadedTableGB &&
     resolvedOffloadMode !== 'cpu_only' && resolvedOffloadMode !== 'moe_cache'
     ? residentMoeProfile(model, config.quantId, config.kvPrecisionId) : null;
-  const moePlan = moeProfile && placement.tensorSplitArg ? planResidentMoe({
-    model, engine, precision: config.kvPrecisionId, quantId: config.quantId, devices: usedSlots,
+  const moePlan = moeProfile && (placement.tensorSplitArg || usedSlots.length === 1) ? planResidentMoe({
+    model, engine, precision: config.kvPrecisionId, quantId: config.quantId, devices: usedSlots, batchSize,
     contextLength, hostGiB: topology.usableHostRamGB,
     // Match the Calculator's canonical split on identical cards. The
     // percentage packer may fill just the first GPU on an otherwise tied rig.
     ratios: usedSlots.every(s => s.gpu.id === usedSlots[0].gpu.id &&
       s.bandwidthGBs === usedSlots[0].bandwidthGBs)
-      ? undefined : placement.tensorSplitArg.split(',').map(Number),
+      ? undefined : placement.tensorSplitArg?.split(',').map(Number),
     repairLayerSplit: true,
   }) : null;
   const moeIssue = moeProfile && !moePlan
@@ -4174,9 +4177,9 @@ export function simulateRigRun(
     singleLlama = planOne(slot, 0);
   }
   const cpuLlama = topology.isCpuOnlyRig && rig.gpus.length <= 1 && engineCompatible &&
-    engine.id === 'llamacpp' && batchSize === 1 && effectiveSpecMode === 'off' &&
+    engine.id === 'llamacpp' && effectiveSpecMode === 'off' &&
     !mtpHeadVramGB && !ssdOffloadedTableGB
-    ? planCpuLlama(model, buckets, config.kvPrecisionId, contextLength, topology.totalUsableVramGB)
+    ? planCpuLlama(model, buckets, config.kvPrecisionId, contextLength, topology.totalUsableVramGB, undefined, batchSize)
     : null;
   if (cpuLlama) {
     gpuWeightsGB = cpuLlama.host.weightsBytes / GIB;
@@ -4504,7 +4507,7 @@ export function simulateRigRun(
 
   // 11. Max Safe Context Estimation (binary search conserving exact KV, KV streaming & architecture caps)
   let maxSafeContextTokens = 0;
-  if (cacheIssue || splitIssue || (model.gguf && !engineCompatible) || usedSlots.some(s => boardIssue(s.gpu))) {
+  if (parallelIssue || cacheIssue || splitIssue || (model.gguf && !engineCompatible) || usedSlots.some(s => boardIssue(s.gpu))) {
     maxSafeContextTokens = 0;
   } else if (cpuLlama) {
     maxSafeContextTokens = Math.min(model.maxContext, cpuLlama.maxContext);
@@ -4593,9 +4596,10 @@ export function simulateRigRun(
   const excludedSlotIndices = excludedSlots.map((s) => s.slotIndex);
   // Carry the actual simulated sizes through both launch and calculator transfer.
   // llama.cpp interprets -c 0 as the model's training context.
-  const launchConfig = cpuLlama || singleLlama || devicePlan?.kind === 'layer'
+  const launchConfig = concurrent || cpuLlama || singleLlama || devicePlan?.kind === 'layer'
     ? { ...config, contextLength, batchSize } : config;
   const cli = unsupportedReason ? unavailableCommand(unsupportedReason)
+    : concurrent && status === 'oom' ? serverMemoryFailure
     : devicePlan?.moe && status === 'oom' ? moeMemoryFailure
     : buildRigCliCommand({
     topology,

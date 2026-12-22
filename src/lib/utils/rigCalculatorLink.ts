@@ -99,7 +99,11 @@ export function buildRigCalculatorLink(
   if (sim.unsupportedReason) differences.push(sim.unsupportedReason);
   const runtime = mapEngineToCalculatorRuntime(sim.config.engineId);
   const quantId = mapLabQuantToCalculatorQuant(sim.config.quantId);
-  const prefix = sim.config.prefixCacheShare ?? 0;
+  // Explicit server slots already reserve independent KV in the Lab.
+  const separateSlots = sim.config.engineId === 'llamacpp' && (sim.config.batchSize ?? 1) > 1;
+  if (separateSlots && (sim.config.prefixCacheShare ?? 0) > 0)
+    differences.push('Both tools reserve independent sequences, including any shared prefix.');
+  const prefix = separateSlots ? 0 : sim.config.prefixCacheShare ?? 0;
   const canSharePrefix = canShareServingPrefix(runtime);
   const changesPrefix = prefix > 0 && (!canSharePrefix || prefix > 0.75);
   const gpuMemUtil = sim.config.gpuMemUtil ?? DEFAULT_CALCULATOR_STATE.gpuMemUtil;
@@ -318,7 +322,7 @@ export function buildRigCalculatorLink(
       (transferHost && gpuCount === 1) || sim.residentMemory?.budget.pool === 'discrete'
         ? slots[0].osReserveGB
         : undefined,
-    gpuReservesGiB: sim.devicePlan ? slots.map((s) => s.osReserveGB) : undefined,
+    gpuReservesGiB: sim.devicePlan && gpuCount > 1 ? slots.map((s) => s.osReserveGB) : undefined,
     hostReserveGiB: sim.cpuLlama
       ? Math.round((hostRam - topo.totalUsableVramGB) * 100) / 100
       : transferHost

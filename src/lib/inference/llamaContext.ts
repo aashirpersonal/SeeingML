@@ -104,3 +104,32 @@ export function llamaContext(request: LlamaContextRequest) {
 }
 
 export type LlamaContext = NonNullable<ReturnType<typeof llamaContext>>;
+
+/** Tools express prompt plus generation tokens per user. The server accepts
+ * a total context, then pads each independent stream to a whole KV page.
+ * An explicit slot cap prevents the extra cells from increasing the request. */
+export function llamaServerContext(length: number, slots: number): LlamaContext {
+  const context = llamaContext({
+    frontend: 'server',
+    trainingContext: length,
+    fit: 'off',
+    context: length * slots,
+    parallel: slots,
+    unified: false,
+    perSlotCap: length,
+  });
+  if (!context || slots < 1 || length < 256 || context.slotLimit !== length)
+    throw new RangeError('Invalid llama.cpp server context');
+  return context;
+}
+
+export function llamaParallelIssue(length: number, slots: number, ceiling: number) {
+  if (!Number.isInteger(slots) || slots < 1 || slots > LLAMA_MAX_SLOTS)
+    return `llama.cpp supports between 1 and ${LLAMA_MAX_SLOTS} independent sequences.`;
+  if (slots === 1) return null;
+  if (length > ceiling)
+    return `This server supports up to ${ceiling.toLocaleString('en-US')} tokens per user without context extension.`;
+  if (!validSize(llamaCacheLength(length) * slots))
+    return 'Reduce the number of users or the context per user to fit the llama.cpp context limit.';
+  return null;
+}

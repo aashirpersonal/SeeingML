@@ -185,7 +185,9 @@ export function residentContextLimit(
 }
 
 export function largestFittingContext(ceiling: number, fits: (tokens: number) => boolean) {
-  let low = 0;
+  // 255 is the failure sentinel. Never probe a sub-page request, even
+  // when the weights alone exceed capacity and every usable length fails.
+  let low = 255;
   let high = Math.min(Math.floor(ceiling), 2_097_152);
   while (low < high) {
     const mid = Math.ceil((low + high) / 2);

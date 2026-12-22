@@ -18,8 +18,8 @@ import {
   type ResidentMemory,
 } from '../inference/residentMemory';
 import { resolvePreloadGroup, resolvePreloadMemory, type PreloadGroupRequest, type PreloadRequest } from '../inference/preloadMemory';
-import { llamaRequestLength } from '../inference/llamaContext';
-import { moeMemoryFailure, fixedLlamaFlags, llamaCacheFlags, llamaExecutionFlag, fixedLlamaModel } from './llamaLaunch';
+import { llamaParallelIssue, llamaCacheLength, llamaRequestLength } from '../inference/llamaContext';
+import { llamaFrontend, serverMemoryFailure, moeMemoryFailure, fixedLlamaFlags, llamaCacheFlags, llamaExecutionFlag, fixedLlamaModel } from './llamaLaunch';
 import {
   llamaPlanIssue, llamaCacheLayout, llamaGpuLayerFlag, cpuLlamaLayout, planCpuLlama, type CpuLlamaPlan, planSingleLlama, type SingleLlamaPlan,
 } from '../inference/llamaLayers';
@@ -2466,7 +2466,7 @@ function solveMaxContextForCapacity(
     const kvAt = (ctx: number) =>
       computeKvCacheGB(
         model,
-        ctx,
+        state.runtime === 'llamacpp' && state.batchSize > 1 ? llamaCacheLength(ctx) : ctx,
         state.batchSize,
         state.kvPrecisionId,
         overrideAttention,
@@ -2637,13 +2637,15 @@ function buildRunCommand(
     state.kvPrecisionId, Boolean(cpuLlama || singleLlama || devicePlan?.kind === 'layer'),
   );
   const quantTag = state.quantId.toUpperCase();
+  const slots = state.runtime === 'llamacpp' ? state.batchSize : 1;
+  const launch = llamaFrontend(state.contextLength, slots, Boolean(cpuLlama || singleLlama || devicePlan?.kind === 'layer'));
 
   // Pure CPU + System RAM inference (single node OR distributed mini-PC CPU cluster)
   if (cpuLlama) {
     const { note, target } = fixedLlamaModel(model.id, quantTag, model.gguf?.filename);
     return {
-      label: 'llama.cpp CPU-Only Command',
-      command: `${note}llama-cli ${target} -ngl 0${fixedLlamaFlags(0)} -c ${state.contextLength}${kvFlag} -fa on`,
+      label: slots > 1 ? 'llama.cpp CPU Server' : 'llama.cpp CPU-Only Command',
+      command: `${note}${launch.program} ${target} -ngl 0${fixedLlamaFlags(0, undefined, 0, slots)} ${launch.context}${kvFlag} -fa on`,
     };
   }
   if (gpu.isCpuOnly) {
@@ -2664,7 +2666,7 @@ function buildRunCommand(
           : quantTag;
       return {
         label: `Distributed CPU Cluster CLI (${state.gpuCount}x)`,
-        command: `# Distributed across ${state.gpuCount}x ${gpu.shortName} (${round1(gpu.vramGB * state.gpuCount)} GB RAM, ${linkSpec.label})\n# Start rpc-server (or distributed CPU worker) on each worker node, then run coordinator:\n${dioNote}llama-cli -hf ${repo}:${nativeTag} --rpc <worker1:50052,...,worker${state.gpuCount - 1}:50052> -ngl 0${dioFlag} -c ${state.contextLength}${kvFlag} -fa on`,
+        command: `# Distributed across ${state.gpuCount}x ${gpu.shortName} (${round1(gpu.vramGB * state.gpuCount)} GB RAM, ${linkSpec.label})\n# Start rpc-server (or distributed CPU worker) on each worker node, then run coordinator:\n${dioNote}${launch.program} -hf ${repo}:${nativeTag} --rpc <worker1:50052,...,worker${state.gpuCount - 1}:50052> -ngl 0${dioFlag} ${launch.context}${kvFlag} -fa on`,
       };
     }
     if (state.runtime === 'ollama') {
@@ -2680,8 +2682,8 @@ function buildRunCommand(
     const source = model.gguf ? fixedLlamaModel(model.id, quantTag, model.gguf.filename)
       : { note: '', target: `-hf ${repo}:${quantTag}` };
     return {
-      label: 'llama.cpp CPU-Only Command',
-      command: `${source.note}${dioNote}llama-cli ${source.target} -ngl 0 ${llamaExecutionFlag(0)} -t $(nproc)${dioFlag} -c ${state.contextLength}${kvFlag} -fa on`,
+      label: slots > 1 ? 'llama.cpp CPU Server' : 'llama.cpp CPU-Only Command',
+      command: `${source.note}${dioNote}${launch.program} ${source.target} -ngl 0 ${llamaExecutionFlag(0)} -t $(nproc)${dioFlag} ${launch.context}${kvFlag} -fa on`,
     };
   }
 
@@ -2839,11 +2841,7 @@ function buildRunCommand(
     state.llamaMoeCache &&
     strataMeta?.moeStreamingEngine === 'llamacpp_lru'
   ) {
-    const isHybridModel = Boolean(
-      model.attentionLayerRatio && model.attentionLayerRatio > 0 && model.attentionLayerRatio < 1,
-    );
-    const npVal = isHybridModel ? 1 : state.batchSize;
-    const baseCmd = `llama-server -hf ${repo}:${quantTag} -ngl 999 -cmoe --fit off -np ${npVal} --moe-cache-mib ${strataMeta.llamaMoeCacheMib} --moe-cache-cpu-share ${strataMeta.llamaMoeCacheCpuShare.toFixed(2)} --load-mode mmap --lazy-mode on${otFlag} -c ${state.contextLength}${kvFlag} -fa on`;
+    const baseCmd = `llama-server -hf ${repo}:${quantTag} -ngl 999 -cmoe${slots === 1 ? ' --fit off -np 1' : ''} --moe-cache-mib ${strataMeta.llamaMoeCacheMib} --moe-cache-cpu-share ${strataMeta.llamaMoeCacheCpuShare.toFixed(2)} --load-mode mmap --lazy-mode on${otFlag} ${launch.context}${kvFlag} -fa on`;
 
     if (strataMeta.status === 'oom') {
       const oomDetail =
@@ -2881,7 +2879,7 @@ function buildRunCommand(
     } else {
       summaryParts.push('All routed experts fit in GPU VRAM (100% cache hit; --moe-cache-mib optional)');
     }
-    const hybridSlotNote = isHybridModel
+    const hybridSlotNote = slots === 1 && model.attentionLayerRatio && model.attentionLayerRatio < 1
       ? '\n# Note: -np 1 keeps hybrid SSM/DeltaNet recurrent state single-slot (default 4 slots would 4x SSM VRAM)'
       : '';
     return {
@@ -2905,8 +2903,8 @@ function buildRunCommand(
       ? `# Clustered across ${state.gpuCount}x ${gpu.shortName} via Exo / MLX / llama.cpp RPC (${gpu.clusterLinkLabel ?? 'Thunderbolt / RDMA'})\n`
       : '';
   const cudaCount = gpu.vendor === 'nvidia' && gpu.id !== 'custom' ? state.gpuCount : 0;
-  const fixedSplitFlag = singleLlama ? fixedLlamaFlags(singleLlama.gpuLayers, undefined, cudaCount)
-    : devicePlan?.kind === 'layer' ? fixedLlamaFlags(gpuLayers, layerSplitUnits(devicePlan).join(','), cudaCount) : '';
+  const fixedSplitFlag = singleLlama ? fixedLlamaFlags(singleLlama.gpuLayers, undefined, cudaCount, slots)
+    : devicePlan?.kind === 'layer' ? fixedLlamaFlags(gpuLayers, devicePlan.devices.length > 1 ? layerSplitUnits(devicePlan).join(',') : undefined, cudaCount, slots) : '';
   const { note, target } = fixedSplitFlag || model.gguf
     ? fixedLlamaModel(model.id, quantTag, model.gguf?.filename)
     : { note: '', target: `-hf ${repo}:${quantTag}` };
@@ -2922,8 +2920,8 @@ function buildRunCommand(
     label:
       gpu.isAppleSilicon && state.gpuCount > 1
         ? `Clustered Mac CLI (${state.gpuCount}x)`
-        : 'llama.cpp CLI Command',
-    command: `${macClusterHeader}${unifiedSsdDioHeader}${note}llama-cli ${target} -ngl ${nglFlag}${moeFlag}${otFlag}${fixedSplitFlag}${unifiedSsdFlags} -c ${state.contextLength}${kvFlag} -fa on`,
+        : slots > 1 ? 'llama.cpp Server' : 'llama.cpp CLI Command',
+    command: `${macClusterHeader}${unifiedSsdDioHeader}${note}${launch.program} ${target} -ngl ${nglFlag}${moeFlag}${otFlag}${fixedSplitFlag}${unifiedSsdFlags} ${launch.context}${kvFlag} -fa on`,
   };
 }
 
@@ -2951,7 +2949,8 @@ function computeCpuFriendlyHint(
   const q4Calc = computeInferenceWeightBuckets(model, 'q4_k_m');
   const q4Bpw = q4Calc.effectiveBpw;
   const ramAt = (weights: WeightBuckets) => {
-    const layout = state.batchSize === 1 ? cpuLlamaLayout(model, weights, state.kvPrecisionId) : null;
+    const layout = state.batchSize === 1 || state.runtime === 'llamacpp'
+      ? cpuLlamaLayout(model, weights, state.kvPrecisionId, undefined, state.batchSize) : null;
     return layout ? layout.requiredAt(state.contextLength) / GIB : weights.totalWeightsGB + kvCacheGB + cpuRuntimeGB;
   };
   const currentRamGB = ramAt(currentWeights);
@@ -3763,8 +3762,8 @@ function buildSmartFixes(
 function calculatorMoeProfile(state: CalculatorState, model: ModelPreset, gpu: GpuPreset) {
   // offloadTables alone moves nothing on these two models. Keep checking
   // resident memory when a stale table toggle survives switching models.
-  return state.mode === 'inference' && state.runtime === 'llamacpp' && state.batchSize === 1 &&
-    state.gpuCount > 1 && gpu.vendor === 'nvidia' && gpu.id !== 'custom' &&
+  return state.mode === 'inference' && state.runtime === 'llamacpp' &&
+    (state.gpuCount > 1 || state.batchSize > 1) && gpu.vendor === 'nvidia' && gpu.id !== 'custom' &&
     !gpu.isUnified && !gpu.isCpuOnly && !state.kvStreaming && !state.llamaMoeCache &&
     !(state.offloadLayers > 0) && !(state.moeOffloadLayers > 0)
     ? residentMoeProfile(model, state.quantId, state.kvPrecisionId)
@@ -3777,7 +3776,9 @@ function calculateVramBreakdownInternal(
 ): VramBreakdown {
   if (state.mode === 'inference' && state.runtime === 'llamacpp') {
     const contextLength = llamaRequestLength(state.contextLength);
-    if (contextLength !== state.contextLength) state = { ...state, contextLength };
+    const batchSize = Math.max(1, Math.round(state.batchSize));
+    if (contextLength !== state.contextLength || batchSize !== state.batchSize)
+      state = { ...state, contextLength, batchSize };
   }
   const model = resolveModel(state.modelId, state.customModel);
   const gpu = getGpuPreset(state.gpuId, state.customGpu);
@@ -3919,8 +3920,9 @@ function calculateVramBreakdownInternal(
     state.mode === 'inference' && !gpu.isCpuOnly && canShareServingPrefix(state.runtime)
       ? state.prefixCacheShare
       : 0;
+  const concurrent = state.mode === 'inference' && state.runtime === 'llamacpp' && state.batchSize > 1;
   const cacheAt = (length: number) => estimateCacheBytes(model, {
-    length,
+    length: concurrent ? llamaCacheLength(length) : length,
     batch: state.batchSize,
     precision: state.kvPrecisionId,
     prefixShare: effectivePrefixShare,
@@ -4334,7 +4336,7 @@ function calculateVramBreakdownInternal(
   const boardError = state.mode === 'inference' ? boardIssue(gpu) : null;
   const localLlamaSplit = state.mode === 'inference' && state.runtime === 'llamacpp' &&
     effectiveGpuCount > 1 && !gpu.isUnified && !gpu.isCpuOnly;
-  const denseSplit = localLlamaSplit && state.batchSize === 1 &&
+  const denseSplit = localLlamaSplit &&
     !sparseTableGB && !hypothetical && uniformAttention(model);
   const splitError = denseSplit
     ? llamaSplitIssue(model.layers - clampedOffload, effectiveGpuCount)
@@ -4344,23 +4346,26 @@ function calculateVramBreakdownInternal(
   const hostGiB = state.hostRamGB > 0 ? state.hostRamGB - (state.hostReserveGiB ?? 0) : null;
   const devices = () => Array.from({ length: effectiveGpuCount }, (_, slotIndex) => ({
     slotIndex, gpu, rawVramGB: gpu.vramGB, bandwidthGBs: gpu.bandwidthGBs,
-    osReserveGB: reserves?.[slotIndex] ?? 0,
+    osReserveGB: effectiveGpuCount === 1 ? state.gpuReserveGiB ?? 0 : reserves?.[slotIndex] ?? 0,
   }));
-  const moeProfile = !splitError && !boardError && !formatError && !placementError && !attentionError
+  const parallelIssue = state.mode === 'inference' && state.runtime === 'llamacpp'
+    ? llamaParallelIssue(state.contextLength, state.batchSize, model.maxContext) : null;
+  const moeProfile = !parallelIssue && !splitError && !boardError && !formatError && !placementError && !attentionError
     ? calculatorMoeProfile(state, model, gpu) : null;
   const moePlan = moeProfile && state.contextLength <= moeProfile.ceiling &&
-    Number.isInteger(effectiveGpuCount) && state.gpuId === gpu.id && !state.gpuReserveGiB &&
+    Number.isInteger(effectiveGpuCount) && state.gpuId === gpu.id && (effectiveGpuCount === 1 || !state.gpuReserveGiB) &&
     state.hostRamGB >= 0 && (state.hostReserveGiB ?? 0) >= 0 && (state.hostReserveGiB ?? 0) <= state.hostRamGB &&
     (!reserves || reserves.length === effectiveGpuCount)
     ? planResidentMoe({
         model, quantId: state.quantId, precision: state.kvPrecisionId, engine,
-        devices: devices(), contextLength: state.contextLength, hostGiB, repairLayerSplit: true,
+        devices: devices(), contextLength: state.contextLength, batchSize: state.batchSize,
+        hostGiB, repairLayerSplit: true,
       })
     : null;
   const moeIssue = !moeProfile || moePlan ? null : state.contextLength > moeProfile.ceiling
     ? `This MoE profile supports up to ${moeProfile.ceiling.toLocaleString('en-US')} tokens without context extension.`
     : 'Cannot check this fixed MoE split. Verify each GPU and the memory reserves.';
-  const artifactError = splitError ?? moeIssue ?? ggufIssue(model, state.runtime, state.quantId, state.batchSize, state.contextLength, state.mode === 'inference') ??
+  const artifactError = parallelIssue ?? splitError ?? moeIssue ?? ggufIssue(model, state.runtime, state.quantId, state.batchSize, state.contextLength, state.mode === 'inference') ??
     (model.gguf && effectiveGpuCount > 1 && !denseSplit
       ? 'Use a supported discrete GPU split for this GGUF file.' : null) ?? cacheError ?? attentionError;
   const unsupportedReason = artifactError ?? boardError ?? formatError ?? placementError ?? rankError ?? (hypothetical ? HYPOTHETICAL_KV_SPLIT : null);
@@ -4373,15 +4378,15 @@ function calculateVramBreakdownInternal(
   const cpuCapacity = gpu.id === 'custom' && gpu.vramGB === state.hostRamGB &&
       state.hostReserveGiB !== undefined && hostGiB !== null ? hostGiB : gpu.vramGB * cap.ratio;
   const cpuLlama = state.mode === 'inference' && gpu.isCpuOnly && effectiveGpuCount === 1 &&
-    state.runtime === 'llamacpp' && state.batchSize === 1 && !unsupportedReason &&
+    state.runtime === 'llamacpp' && !unsupportedReason &&
     !ssdOffloadedTableGB && inferenceWeights
-    ? planCpuLlama(model, inferenceWeights, state.kvPrecisionId, state.contextLength, cpuCapacity)
+    ? planCpuLlama(model, inferenceWeights, state.kvPrecisionId, state.contextLength, cpuCapacity, undefined, state.batchSize)
     : null;
   const singleLlama = budget?.pool === 'discrete' && state.runtime === 'llamacpp' &&
-    state.batchSize === 1 && !unsupportedReason && !ssdOffloadedTableGB && inferenceWeights
+    !unsupportedReason && !ssdOffloadedTableGB && inferenceWeights
     ? planSingleLlama({
         gpu,
-        model, weights: inferenceWeights, budget, hostGiB, contextLength: state.contextLength,
+        model, weights: inferenceWeights, budget, hostGiB, contextLength: state.contextLength, batchSize: state.batchSize,
         precision: state.kvPrecisionId, baseGiB: engine.vramRuntimeOverheadGB, hostLayers: clampedOffload,
       })
     : null;
@@ -4478,7 +4483,7 @@ function calculateVramBreakdownInternal(
     hostMemory?.status === 'oom' ? 'oom'
     : hostMemory?.status === 'tight' && deviceStatus === 'fit' ? 'tight'
     : deviceStatus;
-  if (devicePlan?.moe && status === 'oom') estimatedTokPerSec = denseComparisonTokPerSec = null;
+  if ((concurrent || devicePlan?.moe) && status === 'oom') estimatedTokPerSec = denseComparisonTokPerSec = null;
   const isActiveKvStream =
     state.mode === 'inference' &&
     !gpu.isCpuOnly &&
@@ -4540,7 +4545,7 @@ function calculateVramBreakdownInternal(
       ? computeFixedSsmStateGB(model, state.batchSize)
       : 0;
   const kvPer1kTokensGB = cpuLlama || singleLlama || devicePlan?.kind === 'layer'
-    ? llamaCacheLayout(model, state.kvPrecisionId).tokenPerLayer * model.layers * 1024 / GIB
+    ? llamaCacheLayout(model, state.kvPrecisionId).tokenPerLayer * model.layers * state.batchSize * 1024 / GIB
     : state.mode === 'inference'
       ? Math.max(
           0,
@@ -4793,6 +4798,7 @@ function calculateVramBreakdownInternal(
   else if (model.gguf && unsupportedReason) verdict = unsupportedReason;
   else if (boardError) verdict = boardError;
   const runCmd = unsupportedReason ? unavailableCommand(unsupportedReason)
+    : concurrent && status === 'oom' ? serverMemoryFailure
     : devicePlan?.moe && status === 'oom' ? moeMemoryFailure
     : buildRunCommand(
     state,
@@ -5229,7 +5235,8 @@ export function buildContextCliffSeries(
 
   // Match the active layout, including page rounding and rotation tables.
   const moePlan = breakdown.devicePlan?.moe ? breakdown.devicePlan : null;
-  const matchingAttention = breakdown.cpuLlama || moePlan ? model.attentionType : null;
+  const concurrentPlan = state.batchSize > 1 && (breakdown.singleLlama || breakdown.devicePlan?.kind === 'layer');
+  const matchingAttention = breakdown.cpuLlama || moePlan || concurrentPlan ? model.attentionType : null;
   const moeProfile = moePlan && calculatorMoeProfile(state, model, gpu);
   // The chart extends beyond the native profile. Beyond that limit show
   // hypothetical KV growth with workspace frozen at the last supported size.
@@ -5251,9 +5258,9 @@ export function buildContextCliffSeries(
       const runtimeGB = moeProfile
         ? moeWorkspaceAt(Math.min(ctx, moeProfile.ceiling))
         : breakdown.cpuLlama
-        ? planLlamaWorkspace(model, ctx, 0.25, [], true, breakdown.cpuLlama.profile).host.totalBytes / GIB
+        ? planLlamaWorkspace(model, ctx, 0.25, [], true, breakdown.cpuLlama.profile, undefined, state.batchSize).host.totalBytes / GIB
         : layerLayout
-        ? planLlamaWorkspace(model, ctx, getInferenceEngine(state.runtime).vramRuntimeOverheadGB, shards).deviceBytes / GIB
+        ? planLlamaWorkspace(model, ctx, getInferenceEngine(state.runtime).vramRuntimeOverheadGB, shards, true, null, undefined, state.batchSize).deviceBytes / GIB
         : estimateInferenceRuntimeGB(
         model,
         ctx,
@@ -5270,10 +5277,11 @@ export function buildContextCliffSeries(
         state.kvStreaming
           ? Math.min(ctx, STRATA_KV_RESIDENT_TOKENS)
           : ctx;
+      const cells = llamaCacheLength(ctx) * state.batchSize;
       const activeKv = breakdown.cpuLlama && layerLayout
-        ? (layerLayout.hostTables + model.layers * layerLayout.perLayerAt(ctx)) / GIB
+        ? (layerLayout.hostTables + model.layers * layerLayout.perLayerAt(cells)) / GIB
         : layerLayout
-        ? layerLayout.perLayerAt(ctx, usesPaddedBuffers(gpu)) * (breakdown.singleLlama?.gpuLayers ?? (model.layers - (breakdown.devicePlan?.hostLayers ?? 0))) / GIB
+        ? layerLayout.perLayerAt(cells, usesPaddedBuffers(gpu)) * (breakdown.singleLlama?.gpuLayers ?? (model.layers - (breakdown.devicePlan?.hostLayers ?? 0))) / GIB
         : computeKvCacheGB(
           model,
           effectiveCtxForVramKv,
