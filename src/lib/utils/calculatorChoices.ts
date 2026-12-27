@@ -40,9 +40,27 @@ export function compatibleCalculatorChoices(state: CalculatorState, preferredFor
   const weightsFor = (id: RuntimeEngine) => {
     const runtime = getInferenceEngine(id);
     return formats.filter((q) => {
-      if (formatIssue(runtime, getLabQuantFormat(q), undefined, native)) return false;
-      if (file) return true;
-      if (precisionIssue(gpu, q, undefined, native)) return false;
+      if (
+        formatIssue(
+          runtime,
+          getLabQuantFormat(q),
+          undefined,
+          model,
+          gpu.vendor === 'nvidia' ? 'cuda' : gpu.vendor,
+        )
+      )
+        return false;
+      if (
+        precisionIssue(
+          gpu,
+          q,
+          undefined,
+          native,
+          id === 'llamacpp' && state.offloadLayers >= model.layers,
+        )
+      )
+        return false;
+      if (file || (id === 'llamacpp' && q === 'mxfp4')) return true;
       if (gpu.id === 'custom' && isGpuOnlyQuant(q)) return false;
       if (gpu.isCpuOnly || gpu.isAppleSilicon) return !isGpuOnlyQuant(q);
       return true;

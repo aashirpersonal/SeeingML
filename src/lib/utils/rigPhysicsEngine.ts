@@ -20,6 +20,10 @@ import {
 } from '../inference/residentMemory';
 import type { PreloadGroupRequest, PreloadRequest } from '../inference/preloadMemory';
 import type { PreloadPlacement } from '../inference/devicePlan';
+import { staticExpertSplit } from '../inference/staticExpertSplit';
+import { ARC_DPAS_BUILD, arcHybridDecode, arcKvReadSeconds, validArcBuild } from '../inference/arcPerformance';
+import { vegaDecodeCalibration } from '../inference/vegaPerformance';
+import { CPU_EXPERT_STREAM_EFFICIENCY, cpuExpertFraction, staticExpertMemory, validCpuExperts, type CpuExpertPlacement } from '../inference/cpuExperts';
 import { autoLlamaSplit, planDenseDevices, layerSplitUnits, llamaSplitIssue, tensorIssue, type DevicePlan } from '../inference/devicePlan';
 import { llamaGpuLayerFlag, llamaPlanIssue, planCpuLlama, type CpuLlamaPlan, planSingleLlama, type SingleLlamaPlan } from '../inference/llamaLayers';
 import { llamaCudaAttentionIssue } from '../inference/llamaCudaAttention';
@@ -115,6 +119,12 @@ export interface RigCpuOverrides {
 export interface RigSpec {
   readonly label?: string;
   readonly osEnv: OsEnvId;
+  /** Explicit llama.cpp build override. Other runtimes use their native backend. */
+  readonly llamaBackend?: 'vulkan' | 'sycl_legacy';
+  /** Optional upstream llama.cpp build for replaying measured Intel Arc kernels. */
+  readonly arcBuild?: number;
+  /** llama.cpp only. Omit to let the solver choose placement. */
+  readonly cpuExpertLayers?: CpuExpertPlacement;
   readonly cpuFamilyId: CpuFamilyId;
   readonly cpuOverrides?: RigCpuOverrides;
   readonly hostRamGB: number;
@@ -132,6 +142,7 @@ export type BackendMode =
   | 'rocm'
   | 'sycl'
   | 'metal'
+  | 'vulkan'
   | 'vulkan_mixed'
   | 'cpu';
 
@@ -248,6 +259,8 @@ export interface RigRunConfig {
   readonly quantId: LabQuantId;
   readonly kvPrecisionId: KvPrecisionId;
   readonly contextLength: number;
+  /** Occupied tokens per user. Direct full-window benchmarks may omit this.
+   * The Lab and solver supply an explicit prompt, initially 2,048 tokens. */
   readonly promptTokens?: number;
   readonly batchSize?: number;
   readonly offloadMode?: OffloadMode;
@@ -664,7 +677,27 @@ export function evaluateEngineEligibility(
 
 // ─── 1. resolveRigTopology ────────────────────────────────────────────────────
 
-export function resolveRigTopology(rig: RigSpec): ResolvedRigTopology {
+export function llamaBackendChoice(rig: RigSpec): 'CUDA' | 'ROCm' | 'SYCL' | null {
+  if (rig.osEnv === 'macos_metal' || !rig.gpus.length) return null;
+  const cards = rig.gpus.map(slot => getGpuPreset(slot.gpuId));
+  const vendor = cards[0].vendor;
+  if (cards.some(g => g.vendor !== vendor || g.isCpuOnly || g.isAppleSilicon ||
+      g.arch === 'grace_blackwell' || g.id === 'custom')) return null;
+  return vendor === 'amd' ? 'ROCm' : vendor === 'nvidia' ? 'CUDA' : vendor === 'intel' ? 'SYCL' : null;
+}
+
+export function supportsLegacySycl(rig: RigSpec) {
+  return llamaBackendChoice(rig) === 'SYCL' && rig.gpus.every(g => getGpuPreset(g.gpuId).arch === 'xe2');
+}
+
+export function supportsCpuExperts(rig: RigSpec) {
+  return !!rig.gpus.length && rig.gpus.every(({ gpuId }) => {
+    const gpu = getGpuPreset(gpuId);
+    return !gpu.isUnified && !gpu.isCpuOnly;
+  });
+}
+
+export function resolveRigTopology(rig: RigSpec, engineId: InferenceEngineId = 'llamacpp'): ResolvedRigTopology {
   const osSpec = getOsEnvSpec(rig.osEnv);
   const cpuFamily = getCpuFamily(rig.cpuFamilyId);
   const storageSpec = getLabStorageTierSpec(rig.storageTier);
@@ -861,6 +894,8 @@ export function resolveRigTopology(rig: RigSpec): ResolvedRigTopology {
     warnings.push(
       `Mixed GPU vendors detected (${vendors.join(' + ')}): spanning all GPUs requires Vulkan fallback (0.84x decode efficiency, 0.78x prefill efficiency). CUDA-only and ROCm-only engines cannot span across mismatched vendors.`,
     );
+  } else if (engineId === 'llamacpp' && rig.llamaBackend === 'vulkan' && llamaBackendChoice(rig)) {
+    backendMode = 'vulkan';
   } else if (vendors[0] === 'nvidia') {
     backendMode = 'cuda';
     backendDecodeEfficiency = 1.0;
@@ -1933,8 +1968,12 @@ export function buildRigCliCommand(opts: {
     .map((s) => amdSlots.findIndex((a) => a.slotIndex === s.slotIndex))
     .filter((i) => i >= 0);
 
+  const vulkan = engine.id === 'llamacpp' && topology.backendMode === 'vulkan' && usedGpuSlots.length > 0;
   const visibleDevicesPrefix =
-    excludedSlotIndices.length > 0 && usedSlotIndices.length > 0
+    engine.id === 'llamacpp' && topology.backendMode === 'sycl' && topology.rig.llamaBackend === 'sycl_legacy' &&
+        !(validArcBuild(topology.rig.arcBuild) && topology.rig.arcBuild < ARC_DPAS_BUILD)
+      ? topology.rig.osEnv === 'windows_wddm' ? '$env:GGML_SYCL_FA_DPAS="0"\n' : 'GGML_SYCL_FA_DPAS=0 '
+      : !vulkan && excludedSlotIndices.length > 0 && usedSlotIndices.length > 0
       ? isAllNvidiaUsed && usedNvidiaLocalIndices.length > 0
         ? `CUDA_VISIBLE_DEVICES=${usedNvidiaLocalIndices.join(',')} `
         : isAllAmdUsed && usedAmdLocalIndices.length > 0
@@ -2238,21 +2277,23 @@ export function buildRigCliCommand(opts: {
   // 11. llama.cpp (default universal engine)
   const slots = engine.id === 'llamacpp' ? batchSize : 1;
   const launch = llamaFrontend(config.contextLength, slots, Boolean(opts.singleLlama || opts.fixedLayerPlan));
-  const cudaCount = isAllNvidiaUsed && usedGpuSlots.every(s => s.gpu.id !== 'custom') ? usedCount : 0;
+  const cudaCount = !vulkan && isAllNvidiaUsed && usedGpuSlots.every(s => s.gpu.id !== 'custom') ? usedCount : 0;
   const splitFlag = opts.singleLlama ? fixedLlamaFlags(opts.singleLlama.gpuLayers, undefined, cudaCount, slots)
     : opts.fixedLayerPlan ? fixedLlamaFlags(model.layers - offloadLayersUsed, usedCount > 1 ? tensorSplitArg ?? undefined : undefined, cudaCount, slots)
     : tensorSplitArg ? ` --tensor-split ${tensorSplitArg}` : '';
   const mainGpuIndex = visibleDevicesPrefix ? 0 : usedSlotIndices[0];
   const mainGpuFlag =
-    !(opts.singleLlama && cudaCount === 1) &&
+    !vulkan && !((opts.singleLlama || opts.fixedLayerPlan) && cudaCount === 1) &&
     excludedSlotIndices.length > 0 && usedSlotIndices.length === 1
       ? ` --main-gpu ${mainGpuIndex}`
       : '';
   const { note, target, flags: specFlag } = opts.singleLlama || opts.fixedLayerPlan || model.gguf
-    ? fixedLlamaModel(model.id, quantTag, model.gguf?.filename)
+    ? fixedLlamaModel(model.id, quantTag, model.gguf?.filename, model.gguf?.shardCount)
     : llamaModelArgs(model.id, repo, quantTag, speculative);
-  const vulkanNote =
-    usedVendors.length > 1
+  const deviceFlag = vulkan ? ' --device ' + usedSlotIndices.map(i => 'Vulkan' + i).join(',') : '';
+  const vulkanNote = vulkan
+    ? '# Vulkan build required. Verify the GPU order with llama-server --list-devices.\n'
+    : usedVendors.length > 1
       ? `# Mixed-vendor Vulkan build (GGML_VULKAN=1) spanning ${usedVendors.join(' + ')}\n`
       : '';
 
@@ -2280,7 +2321,7 @@ export function buildRigCliCommand(opts: {
         : '';
     return {
       label: 'llama.cpp ClassLRU MoE Cache Command',
-      command: `${note}${fastSubsetComment}${vulkanNote}${spillNote}${visibleDevicesPrefix}llama-server ${target} -ngl 999 -cmoe${slots === 1 ? ' --fit off -np 1' : ''} --moe-cache-mib ${alignedMib} --moe-cache-cpu-share ${cpuShare} --load-mode mmap --lazy-mode on${otFlag}${splitFlag}${mainGpuFlag}${numaFlag} ${launch.context}${kvLlamaFlag} -fa on${specFlag}`,
+      command: `${note}${fastSubsetComment}${vulkanNote}${spillNote}${visibleDevicesPrefix}llama-server ${target}${deviceFlag} -ngl 999 -cmoe${slots === 1 ? ' --fit off -np 1' : ''} --moe-cache-mib ${alignedMib} --moe-cache-cpu-share ${cpuShare} --load-mode mmap --lazy-mode on${otFlag}${splitFlag}${mainGpuFlag}${numaFlag} ${launch.context}${kvLlamaFlag} -fa on${specFlag}`,
     };
   }
 
@@ -2290,7 +2331,9 @@ export function buildRigCliCommand(opts: {
     : offloadLayersUsed === 0 ? '999' : String(gpuLayers));
   const moeFlag =
     resolvedOffloadMode === 'moe_cpu_offload' && moeOffloadLayersUsed > 0
-      ? moeOffloadLayersUsed >= model.layers
+      ? topology.rig.cpuExpertLayers === 'gate'
+        ? ' -ot "ffn_gate_exps[.]=CPU"'
+        : moeOffloadLayersUsed >= model.layers
         ? ' --cpu-moe'
         : ` --n-cpu-moe ${moeOffloadLayersUsed}`
       : '';
@@ -2308,7 +2351,7 @@ export function buildRigCliCommand(opts: {
       topology.isUnifiedRig && usedCount > 1
         ? `llama.cpp RPC Cluster Command (${usedCount} Nodes)`
         : slots > 1 ? 'llama.cpp Server' : 'llama.cpp Command',
-    command: `${note}${fastSubsetComment}${vulkanNote}${visibleDevicesPrefix}${launch.program} ${target} -ngl ${nglFlag}${moeFlag}${otFlag}${dioFlags}${unifiedRpcFlag}${unifiedRpcFlag ? '' : splitFlag}${mainGpuFlag}${numaFlag} ${launch.context}${kvLlamaFlag} -fa on${specFlag}`,
+    command: `${note}${fastSubsetComment}${vulkanNote}${visibleDevicesPrefix}${launch.program} ${target}${deviceFlag} -ngl ${nglFlag}${moeFlag}${otFlag}${dioFlags}${unifiedRpcFlag}${unifiedRpcFlag ? '' : splitFlag}${mainGpuFlag}${numaFlag} ${launch.context}${kvLlamaFlag} -fa on${specFlag}`,
   };
 }
 
@@ -2334,10 +2377,11 @@ function evaluateDecodeStep(opts: {
   readonly quantId: LabQuantId;
   readonly buckets: WeightBuckets;
   readonly kvCacheGB: number;
-  readonly vramKvGB: number;
+  readonly kvPrecisionId: KvPrecisionId;
+  readonly moeOffloadLayersUsed: number;
+  readonly hostLayerKvShare: number;
   readonly ramStreamedKvGB: number;
   readonly contextLength: number;
-  readonly activeSeqTokens?: number;
   readonly batchSize: number;
   readonly resolvedOffloadMode: Exclude<OffloadMode, 'auto'>;
   readonly parallelismMode: ParallelismMode;
@@ -2374,7 +2418,6 @@ function evaluateDecodeStep(opts: {
     kvCacheGB,
     ramStreamedKvGB,
     contextLength,
-    activeSeqTokens,
     batchSize: B,
     resolvedOffloadMode,
     parallelismMode,
@@ -2429,10 +2472,6 @@ function evaluateDecodeStep(opts: {
   const routedVerifyScale = model.isMoE ? E_verify / kTok : 1;
 
   // DSA / QSA sparse attention: skip full KV reads only when the selected engine natively supports sparse top-K kernels
-  // Memory stays reserved for full contextLength; when explicit promptTokens is passed alongside KV streaming,
-  // only cold-KV PCIe streaming checks filled activeSeqTokens so short prompts do not pay fake 128K PCIe reads.
-  const effectiveSeqTokens =
-    activeSeqTokens !== undefined ? Math.min(contextLength, Math.max(1024, activeSeqTokens)) : contextLength;
   let effectiveKvReadGB = kvCacheGB;
   let dsaIndexerComputeSec = 0;
   const sparseAttnActive =
@@ -2465,7 +2504,7 @@ function evaluateDecodeStep(opts: {
 
   const totalUsedFp16Tflops = usedSlots.reduce((acc, s) => acc + s.gpu.fp16Tflops, 0);
   const decodeAttnComputeSec =
-    usedSlots.length > 0 && contextLength >= 24576
+    usedSlots.length > 0
       ? computeDecodeAttentionComputeSec({
           model,
           contextLength,
@@ -2515,12 +2554,32 @@ function evaluateDecodeStep(opts: {
         ? 'strata_basalt'
         : 'standard';
   let hwCal = { bwEfficiencyScale: 1.0, extraPerLayerOhMs: 0 };
-  if (usedSlots.length === 1) {
-    hwCal = computeHardwareDecodeCalibration({
-      gpu: usedSlots[0].gpu,
-      model,
-      engineKind: hwEngineKind,
+  // A layer split executes the same blocks sequentially. Apply the
+  // per-card estimate once, with the boundary transfer charged separately.
+  const resident = !isSpecActive && !offloadLayersUsed && !coldExpertsGB && !ramStreamedKvGB &&
+    !offloadedTableGB && !ssdOffloadedTableGB && resolvedOffloadMode === 'vram_only' &&
+    (usedSlots.length === 1 || parallelismMode === 'pipeline_split') &&
+    usedSlots.every(s => s.gpu.id === usedSlots[0].gpu.id && s.bandwidthGBs === s.gpu.bandwidthGBs);
+  const arcBackend = topology.backendMode === 'sycl' &&
+    (topology.rig.llamaBackend === 'sycl_legacy' ||
+      (validArcBuild(topology.rig.arcBuild) && topology.rig.arcBuild < ARC_DPAS_BUILD))
+    ? 'sycl_legacy' : topology.backendMode;
+  const arc = resident && usedSlots.length === 1 && B === 1 &&
+      topology.rig.gpus[usedSlots[0].slotIndex].customBandwidthGBs === undefined
+    ? arcHybridDecode({
+        gpu: usedSlots[0].gpu, model, engine: engine.id, backend: arcBackend,
+        windows: topology.rig.osEnv === 'windows_wddm',
+        build: topology.rig.arcBuild, quant: quantId, precision: opts.kvPrecisionId, depth: contextLength,
+      })
+    : undefined;
+  const calibrationFor = (gpu: ResolvedGpuSlot['gpu']) =>
+    (resident && vegaDecodeCalibration({
+      gpu, model, engineId: engine.id, backend: topology.backendMode, bpw: buckets.activeBpw, batchSize: B,
+    })) || computeHardwareDecodeCalibration({
+      gpu, model, engineKind: hwEngineKind, vulkan: topology.backendMode === 'vulkan',
     });
+  if (usedSlots.length === 1) {
+    hwCal = calibrationFor(usedSlots[0].gpu);
   } else if (usedSlots.length > 1) {
     const shareBySlot = new Map(slotAllocations.map((a) => [a.slotIndex, a.weightShare]));
     let totalW = 0;
@@ -2528,11 +2587,7 @@ function evaluateDecodeStep(opts: {
     let sumExtraOh = 0;
     for (const s of usedSlots) {
       const w = shareBySlot.get(s.slotIndex) ?? 1 / usedSlots.length;
-      const cal = computeHardwareDecodeCalibration({
-        gpu: s.gpu,
-        model,
-        engineKind: hwEngineKind,
-      });
+      const cal = calibrationFor(s.gpu);
       totalW += w;
       invBwScale += w / Math.max(0.1, cal.bwEfficiencyScale);
       sumExtraOh += w * cal.extraPerLayerOhMs;
@@ -2579,7 +2634,7 @@ function evaluateDecodeStep(opts: {
   // A packed checkpoint mixes int8 dense layers with lower-bit experts.
   // Only the routed fraction scales with distinct experts per verify window.
   const packed = basaltPack(model, engine.id, quantId);
-  const singleTokenRoutedGB = packed ? buckets.routedExpertsGB * (kTok / E) : routedReadGB;
+  const singleTokenRoutedGB = packed || buckets.gguf?.routedExpertBytes ? buckets.routedExpertsGB * (kTok / E) : routedReadGB;
   const activeNonExpGB = packed ? denseReadGB + routedReadGB - singleTokenRoutedGB : denseReadGB;
 
   // ── Mode 1: Pure CPU-Only Execution ──
@@ -2715,7 +2770,7 @@ function evaluateDecodeStep(opts: {
 
     // Only stream cold KV over PCIe when filled sequence actually exceeds the 32K resident VRAM window
     const kvSpillActive =
-      ramStreamedKvGB > 0.01 && effectiveSeqTokens > STRATA_KV_RESIDENT_TOKENS;
+      ramStreamedKvGB > 0.01 && contextLength > STRATA_KV_RESIDENT_TOKENS;
     const streamedKvRatio =
       kvSpillActive && kvCacheGB > 0 ? clamp(ramStreamedKvGB / kvCacheGB, 0, 0.98) : 0;
     const vramKvReadGB = effectiveKvReadGB * (1 - streamedKvRatio);
@@ -2934,9 +2989,12 @@ function evaluateDecodeStep(opts: {
           : 0.60;
     const cappedStreamEff = Math.min(0.86, baseOffloadEff * simdFactor);
     const scatteredMoeRamEff = (model.numExperts ?? 64) >= 256 ? 0.70 : 0.84;
+    const streamEfficiency = engine.id === 'llamacpp' && !isSpecActive && B === 1 &&
+      topology.sockets === 1 && topology.channels === 2
+      ? CPU_EXPERT_STREAM_EFFICIENCY : cappedStreamEff * scatteredMoeRamEff;
     const hybridCpuBwGiBs = Math.max(
       2,
-      topology.effectiveHostRamBwGBs * GB_TO_GIB * cappedStreamEff * scatteredMoeRamEff,
+      topology.effectiveHostRamBwGBs * GB_TO_GIB * streamEfficiency,
     );
     const moeSwapRatio =
       coldExpertsGB > 0.05 && nvmeExpertSpillGB > 0.05
@@ -2950,9 +3008,14 @@ function evaluateDecodeStep(opts: {
     }
 
     // Activation round-trip across PCIe/TB4 per offloaded MoE layer
-    const offloadedLayers = Math.round(model.layers * (1 - hotExpertFraction));
+    const offloadedLayers = opts.moeOffloadLayersUsed;
     if (offloadedLayers > 0) {
-      const actBytes = 2 * B * verifyTokens * model.hiddenDim * 2; // round-trip to/from CPU
+      // The gate projection returns one intermediate vector per selected expert.
+      const gateWidth = engine.id === 'llamacpp' && topology.rig.cpuExpertLayers === 'gate'
+        ? (buckets.gguf?.routedExpertParameters ?? (model.routedExpertsParamsB ?? 0) * 1e9) /
+          (3 * model.hiddenDim * model.layers * E) : 0;
+      const actBytes = B * verifyTokens * (gateWidth > 0
+        ? 4 * (model.hiddenDim + kTok * gateWidth) : 4 * model.hiddenDim);
       const xferBytesGB = (offloadedLayers * actBytes) / GIB;
       const maxSlotHopMs = Math.max(...usedSlots.map((s) => s.hostLink.hopLatencyMs));
       pcieDmaSec +=
@@ -2993,13 +3056,21 @@ function evaluateDecodeStep(opts: {
     const cpuActiveGB = activeWeightsGB * offloadRatio;
     const hasExternalEgpu = usedSlots.some((s) => s.isExternalEgpu);
     const streamedKvRatio = kvCacheGB > 0 ? clamp(ramStreamedKvGB / kvCacheGB, 0, 0.98) : 0;
-    const vramKvReadGB = effectiveKvReadGB * (1 - streamedKvRatio);
+    const hostKvReadGB = effectiveKvReadGB * opts.hostLayerKvShare;
+    const vramKvReadGB = effectiveKvReadGB * (1 - streamedKvRatio) - hostKvReadGB;
     const pcieKvReadGB = effectiveKvReadGB * streamedKvRatio;
 
     const effectiveDequant = isFusedExl3 ? 0.94 : buckets.activeBpw < 3.5 ? 0.8 : 1.0;
-    gpuReadSec =
-      gpuActiveGB / (gpuEffBwGiBs * effectiveDequant) +
-      vramKvReadGB / gpuEffBwGiBs;
+    const scan = usedSlots.length === 1 && B === 1 && !isSpecActive && !offloadLayersUsed &&
+        !ramStreamedKvGB && topology.rig.gpus[usedSlots[0].slotIndex].customBandwidthGBs === undefined
+      ? arcKvReadSeconds({
+          gpu: usedSlots[0].gpu, model, engine: engine.id, precision: opts.kvPrecisionId,
+          backend: arcBackend,
+          vramKvReadGB, effectiveGpuBWGiBs: gpuEffBwGiBs, attentionComputeSec: decodeAttnComputeSec,
+        })
+      : vramKvReadGB / gpuEffBwGiBs;
+    const weightRead = gpuActiveGB / ((arc?.weightGiBs ?? gpuEffBwGiBs) * effectiveDequant);
+    gpuReadSec = weightRead + Math.max(scan, (arc?.scanFloorSec ?? 0) - decodeAttnComputeSec);
     if (pcieKvReadGB > 0) {
       pcieDmaSec += pcieKvReadGB / dmaLinkBwGiBs;
     }
@@ -3024,6 +3095,7 @@ function evaluateDecodeStep(opts: {
         const boundaryActGB = (2 * B * verifyTokens * model.hiddenDim * 2) / GIB;
         pcieDmaSec += boundaryActGB / dmaLinkBwGiBs + 0.00015;
       }
+      cpuRamSec += hostKvReadGB / cpuRamBwGiBs;
       if (ssdActiveGB > 0) {
         ssdSpillSec += ssdActiveGB / (topology.storageSpec.spillReadBwGBs * GB_TO_GIB);
       }
@@ -3035,7 +3107,7 @@ function evaluateDecodeStep(opts: {
     const moeDispatchScale =
       model.isMoE && B * verifyTokens > 1 ? Math.pow(routedVerifyScale, 0.7) : 1.0;
     const perLayerOhMs =
-      (model.isMoE ? 0.016 + 0.026 * moeDispatchScale : 0.016) + hwCal.extraPerLayerOhMs;
+      (model.isMoE ? 0.016 + 0.026 * moeDispatchScale : 0.016) + (arc?.extraPerLayerOhMs ?? hwCal.extraPerLayerOhMs);
     overheadSec = (model.layers * perLayerOhMs) / 1000;
   }
 
@@ -3337,7 +3409,7 @@ export function simulateRigRun(
   model: ModelPreset,
   config: RigRunConfig,
 ): RigSimulationResult {
-  const topology = resolveRigTopology(rig);
+  const topology = resolveRigTopology(rig, config.engineId);
   const slots = topology.activeGpuSlots;
   const primary = simulatePlacement(topology, model, config);
   if (slots.length < 2 || topology.isUnifiedRig || !primary.engine.supportsTensorParallel ||
@@ -3394,12 +3466,15 @@ function simulatePlacement(
     ? llamaRequestLength(config.contextLength) : Math.max(256, Math.round(config.contextLength));
   const promptTokens = Math.max(
     1,
-    Math.min(contextLength, Math.round(config.promptTokens ?? Math.min(2048, contextLength))),
+    Math.min(contextLength, Math.round(config.promptTokens ?? contextLength)),
   );
   const forceAllGpus = Boolean(config.forceAllGpus);
   const requestedSpecMode: SpeculativeMode = config.speculativeMode ?? 'off';
   const speculativeWorkload: SpeculativeWorkload = config.speculativeWorkload ?? 'code';
-  const requestedOffloadMode: OffloadMode = config.offloadMode ?? 'auto';
+  const cpuExperts = engine.id === 'llamacpp' && model.isMoE && !topology.isCpuOnlyRig &&
+    !topology.isUnifiedRig ? rig.cpuExpertLayers : undefined;
+  const requestedOffloadMode: OffloadMode = cpuExperts !== undefined
+    ? 'moe_cpu_offload' : config.offloadMode ?? 'auto';
 
   const warnings: string[] = [...topology.warnings];
   const advisories: string[] = [];
@@ -3410,7 +3485,9 @@ function simulatePlacement(
   const buckets = computeLabWeightBuckets(model, config.quantId, engine.id);
   const labQuant = getLabQuantFormat(config.quantId);
 
-  const expertModeError = !model.isMoE &&
+  const expertModeError = cpuExperts !== undefined && !validCpuExperts(model, cpuExperts)
+    ? 'This model does not support the requested CPU expert placement.'
+    : !model.isMoE &&
     (requestedOffloadMode === 'moe_cache' || requestedOffloadMode === 'moe_cpu_offload')
     ? 'Expert placement requires a mixture-of-experts model.' : null;
   const parallelIssue = engine.id === 'llamacpp'
@@ -3422,9 +3499,12 @@ function simulatePlacement(
     (model.gguf && requestedSpecMode !== 'off' ? 'Speculative decoding requires a separate verified artifact.' : null);
   const cacheIssue = engine.id === 'llamacpp' ? llamaPlanIssue(model, config.kvPrecisionId) : null;
   const unsupportedFormat = artifactError ?? expertModeError ?? modelIssue(engine.id, model.isMoE) ??
-    formatIssue(engine, labQuant, config.kvPrecisionId, model.nativeQuantId) ??
+    formatIssue(engine, labQuant, config.kvPrecisionId, model, topology.backendMode) ??
     cacheIssue;
   if (unsupportedFormat) warnings.push(unsupportedFormat);
+  if (topology.backendMode === 'vulkan') {
+    advisories.push('Vulkan uses a generic GPU throughput estimate. Driver and kernel performance can vary. Verify the selected devices with --list-devices.');
+  }
 
   // 2. Validate speculative decoding eligibility & compute head VRAM footprint BEFORE sizing hotExpertCacheGB
   let effectiveSpecMode: SpeculativeMode = requestedSpecMode;
@@ -3485,17 +3565,20 @@ function simulatePlacement(
   const fixedSsmStateGB = computeFixedSsmStateGB(model, batchSize, effectivePrefixShare);
   const pagingMult = 1 + engine.kvPagingOverheadPct / 100;
   const packedCacheBytes = pack && basaltCacheBytes(config.kvPrecisionId);
-  const cacheAt = (length: number, replication = 1) => {
+  // Allocation rounds up for concurrent slots and paged caches. Decode only
+  // reads occupied positions, including the model's local windows and fixed state.
+  const cacheAt = (length: number, replication = 1, occupied = false) => {
+    const multiplier = replication * (occupied ? 1 : pagingMult);
     if (packedCacheBytes) {
       const copies = batchSize - (batchSize - 1) * effectivePrefixShare;
-      return (packedCacheBytes * length * copies * replication * pagingMult) / GIB + fixedSsmStateGB;
+      return (packedCacheBytes * length * copies * multiplier) / GIB + fixedSsmStateGB;
     }
     return estimateCacheBytes(model, {
-      length: concurrent ? llamaCacheLength(length) : length,
+      length: concurrent && !occupied ? llamaCacheLength(length) : length,
       batch: batchSize,
       precision: config.kvPrecisionId,
       prefixShare: effectivePrefixShare,
-      multiplier: pagingMult * replication,
+      multiplier,
     }).allocatedBytes / GIB;
   };
 
@@ -3670,7 +3753,7 @@ function simulatePlacement(
         utilization: config.gpuMemUtil ?? 0.9, hostGiB: topology.usableHostRamGB,
       }
     : null;
-  const selection = splitRequest && !forceAllGpus && requestedOffloadMode !== 'cpu_only'
+  const selection = splitRequest && !forceAllGpus && requestedOffloadMode !== 'cpu_only' && resolvedOffloadMode !== 'moe_cpu_offload'
     ? gpuSubset(rig, model, { ...config, batchSize, speculativeMode: effectiveSpecMode }, topology, contextLength)
     : null;
   const chosen = selection?.status === 'planned' ? selection : null;
@@ -3989,39 +4072,52 @@ function simulatePlacement(
         );
       }
     } else if (resolvedOffloadMode === 'moe_cpu_offload' && model.isMoE && buckets.routedExpertsGB > 0.05) {
-      const pinnedBase =
-        buckets.nonExpertWeightsGB + vramKvGB + runtimeOverheadGB + mtpHeadVramGB;
-      if (engine.id === 'ktransformers') {
+      const cudaFile = engine.id === 'llamacpp' && buckets.gguf && topology.backendMode === 'cuda' &&
+        batchSize === 1 && !ramStreamedKvGB;
+      const memory = cudaFile && usedCount === 1
+        ? staticExpertMemory(model, contextLength, engine.vramRuntimeOverheadGB) : null;
+      // llama.cpp assigns dev_input to CPU before choosing device backends.
+      // An untied token embedding needs no second copy for output projection.
+      const hostInputGB = engine.id === 'llamacpp' && buckets.gguf && !model.tieWordEmbeddings
+        ? buckets.inputEmbeddingGB : 0;
+      const pinnedBase = buckets.nonExpertWeightsGB - hostInputGB + vramKvGB +
+        (memory?.workspaceGiB ?? runtimeOverheadGB) + mtpHeadVramGB;
+      if (cpuExperts !== undefined && validCpuExperts(model, cpuExperts)) {
+        moeOffloadLayersUsed = typeof cpuExperts === 'number' ? cpuExperts : model.layers;
+      } else if (engine.id === 'ktransformers') {
         // KTransformers executes all routed MoE experts on CPU AMX/AVX-512 while pinning attention/MLA & shared layers on GPU
         moeOffloadLayersUsed = model.layers;
       } else {
         const overflow = Math.max(0, pinnedBase + buckets.routedExpertsGB - usedVramPoolGB);
-        moeOffloadLayersUsed =
-          overflow > 0 && buckets.routedExpertPerLayerGB > 0.005
-            ? Math.min(model.layers, Math.ceil((overflow + 0.2) / buckets.routedExpertPerLayerGB))
-            : 0;
+        if (overflow > 0 && buckets.routedExpertPerLayerGB > 0.005) {
+          // A prefix can contain a different mix of quantizations than the rest of the file.
+          while (moeOffloadLayersUsed < model.layers &&
+              buckets.routedExpertsGB * cpuExpertFraction(model, moeOffloadLayersUsed) < overflow + 0.2)
+            moeOffloadLayersUsed++;
+        }
       }
-      const offloadedMoeGB =
-        moeOffloadLayersUsed >= model.layers
-          ? buckets.routedExpertsGB
-          : buckets.routedExpertPerLayerGB * moeOffloadLayersUsed;
+      const inputGiB = moeOffloadLayersUsed ? hostInputGB : 0;
+      if (memory && moeOffloadLayersUsed) runtimeOverheadGB = memory.workspaceGiB;
+      const cpuShare = cpuExpertFraction(model, cpuExperts === 'gate' ? 'gate' : moeOffloadLayersUsed);
+      const offloadedMoeGB = buckets.routedExpertsGB * cpuShare;
       hotExpertCacheGB = Math.max(0, buckets.routedExpertsGB - offloadedMoeGB);
       coldExpertsGB = offloadedMoeGB;
-      hotExpertFraction = Math.max(0, 1 - moeOffloadLayersUsed / Math.max(1, model.layers));
+      hotExpertFraction = 1 - cpuShare;
       expertCacheHitRate = hotExpertFraction;
       gpuWeightsGB = Math.max(
         0,
-        buckets.totalWeightsGB - offloadedTableGB - ssdOffloadedTableGB - offloadedMoeGB,
+        buckets.totalWeightsGB - offloadedTableGB - ssdOffloadedTableGB - offloadedMoeGB - inputGiB,
       );
-      requiredHostRamGB = offloadedMoeGB + offloadedTableGB + ramStreamedKvGB;
-      const ramForMoe = Math.min(topology.usableHostRamGB, offloadedMoeGB + ramStreamedKvGB);
-      nvmeExpertSpillGB = Math.max(0, offloadedMoeGB + ramStreamedKvGB - ramForMoe);
+      const pinnedRamGB = offloadedMoeGB + inputGiB + ramStreamedKvGB;
+      requiredHostRamGB = pinnedRamGB + offloadedTableGB;
+      const ramForMoe = Math.min(topology.usableHostRamGB, pinnedRamGB);
+      nvmeExpertSpillGB = Math.max(0, pinnedRamGB - ramForMoe);
       ramResidentTableGB = Math.min(offloadedTableGB, Math.max(0, topology.usableHostRamGB - ramForMoe));
       nvmeTableGB = ssdOffloadedTableGB + Math.max(0, offloadedTableGB - ramResidentTableGB);
-      if (offloadedMoeGB + ramStreamedKvGB > topology.usableHostRamGB + 0.1) {
+      if (pinnedRamGB > topology.usableHostRamGB) {
         hostRamOom = true;
         warnings.push(
-          `Host RAM overflow: offloaded MoE routed experts (${round1(offloadedMoeGB)} GB) exceed usable Host RAM (${round1(topology.usableHostRamGB)} GB) by ${round1(nvmeExpertSpillGB)} GB. Upgrade Host RAM or switch to dynamic MoE streaming.`,
+          `Host RAM overflow: pinned CPU tensors (${round1(pinnedRamGB)} GB) exceed usable Host RAM (${round1(topology.usableHostRamGB)} GB) by ${round1(nvmeExpertSpillGB)} GB. Upgrade Host RAM or switch to dynamic MoE streaming.`,
         );
       }
     } else if (singleLlama) {
@@ -4145,7 +4241,7 @@ function simulatePlacement(
     engine.id === 'llamacpp' && usedSlots.length > 1 ? planUsedDevices() : null);
   let attentionIssue: string | null = null;
   if (engine.id === 'llamacpp' && resolvedOffloadMode !== 'cpu_only' && offloadLayersUsed < model.layers &&
-      usedVendors.length === 1 && usedVendors[0] === 'nvidia') {
+      topology.backendMode !== 'vulkan' && usedVendors.length === 1 && usedVendors[0] === 'nvidia') {
     const outputOnly = new Set(layerPlan?.devices.filter(d => d.layerCount === 0).map(d => d.slotIndex));
     for (const slot of usedSlots) {
       if (outputOnly.has(slot.slotIndex)) continue;
@@ -4179,13 +4275,51 @@ function simulatePlacement(
       ? `This MoE profile supports up to ${moeProfile.ceiling.toLocaleString('en-US')} tokens without context extension.`
       : 'Unable to verify the resident MoE layer split.'
     : null;
-  const splitIssue = unitIssue ?? attentionIssue ?? moeIssue ?? (model.gguf && !mixedPlan && !singleLlama &&
+  // A CPU prefix can make the first GPU's blocks much smaller than the second's.
+  // Check both cards, including the final output unit, before emitting a layer split.
+  const splitStaticAt = (length: number) => staticExpertSplit({
+    model, placement: cpuExperts ?? moeOffloadLayersUsed, devices: usedSlots,
+    cacheGiB: cacheAt(length), workspaceGiB: computeRuntimeOverheadGB(
+      model, engine, length, batchSize, usedSlots.length, false, false,
+    ),
+    contextLength: length, batchSize, prefixShare: effectivePrefixShare,
+  });
+  const staticSplit = resolvedOffloadMode === 'moe_cpu_offload' && moeOffloadLayersUsed > 0 &&
+    engine.id === 'llamacpp' && buckets.gguf && usedSlots.length === 2 && supportsOrderedCudaRig(topology) &&
+    batchSize === 1 && !config.kvStreaming && effectiveSpecMode === 'off' &&
+    usedSlots.every(s => s.gpu.id === usedSlots[0].gpu.id && s.bandwidthGBs === usedSlots[0].bandwidthGBs)
+    ? splitStaticAt(contextLength) : null;
+  if (staticSplit) {
+    const { ratios, weightsGiB, cacheGiB, workspaceGiB, hostWeightsGiB } = staticSplit;
+    gpuWeightsGB = weightsGiB[0] + weightsGiB[1];
+    requiredHostRamGB = hostWeightsGiB;
+    runtimeOverheadGB = workspaceGiB[0] + workspaceGiB[1];
+    const firstPct = Math.round(100 * ratios[0] / (ratios[0] + ratios[1]));
+    const allocations = placement.allocations.map(a => {
+      const i = usedSlots.findIndex(slot => slot.slotIndex === a.slotIndex);
+      if (i < 0) return a;
+      const allocatedGB = weightsGiB[i] + cacheGiB[i] + workspaceGiB[i];
+      return {
+        ...a, allocatedGB: round2(allocatedGB), tensorSplitPct: i ? 100 - firstPct : firstPct,
+        weightShare: weightsGiB[i] / gpuWeightsGB, utilizationPct: round1(100 * allocatedGB / a.usableVramGB),
+      };
+    });
+    placement = { ...placement, allocations, tensorSplitArg: ratios.join(','),
+      tensorSplitPcts: allocations.map(a => a.tensorSplitPct) };
+    if (staticSplit.marginGiB < 0) warnings.push('One GPU cannot hold its share of the remaining layers.');
+  }
+  const staticRamIssue = resolvedOffloadMode === 'moe_cpu_offload' && requiredHostRamGB > topology.usableHostRamGB
+    ? 'The selected CPU experts exceed usable system RAM. Offload fewer layers or add RAM.' : null;
+  const splitIssue = staticRamIssue ?? unitIssue ?? attentionIssue ?? moeIssue ?? (model.gguf && !mixedPlan && !singleLlama &&
     (topology.isDistributedCpuCluster || (usedSlots.length > 1 && (topology.isUnifiedRig ||
-     resolvedOffloadMode !== 'vram_only' || usedSlots.length > model.layers + 1)) ||
+     (resolvedOffloadMode !== 'vram_only' && !staticSplit) || usedSlots.length > model.layers + 1)) ||
      (topology.activeGpuSlots.length > 1 && resolvedOffloadMode === 'layer_offload'))
     ? 'Use a supported discrete GPU split for this GGUF file.' : null);
   if (splitIssue) warnings.push(splitIssue);
-  const precisionError = precisionIssue(usedPrecision, kernelQuant, config.kvPrecisionId, model.nativeQuantId);
+  const precisionError = precisionIssue(
+    usedPrecision, kernelQuant, config.kvPrecisionId, model.nativeQuantId,
+    engine.id === 'llamacpp' && (resolvedOffloadMode === 'cpu_only' || offloadLayersUsed >= model.layers),
+  );
   if (precisionError) warnings.push(precisionError);
   const unsupportedReason = unsupportedFormat ?? splitIssue ?? placementError ?? rankError ?? precisionError ?? (hypothetical ? HYPOTHETICAL_KV_SPLIT : null) ?? (
     !subsetEligibility.eligible || (usedSlots.length > 1 && !subsetEligibility.fullMultiGpuSpanEligible)
@@ -4227,7 +4361,7 @@ function simulatePlacement(
 
   // Effective backend efficiency on the actually used subset
   const subsetBackendPrefillEff =
-    usedSlots.length === 0
+    usedSlots.length === 0 || topology.backendMode === 'vulkan'
       ? 1.0
       : usedVendors.length > 1
         ? 0.78
@@ -4371,10 +4505,10 @@ function simulatePlacement(
             0,
           ),
         );
-  const checkExact = Boolean(hostMemory) || resolvedOffloadMode === 'cpu_only';
+  const checkExact = Boolean(staticSplit) || Boolean(hostMemory) || resolvedOffloadMode === 'cpu_only';
   const requiredBytes = Math.round(gpuWeightsGB * GIB) + Math.round(vramKvGB * GIB) +
     Math.round(runtimeOverheadGB * GIB) + Math.round(mtpHeadVramGB * GIB);
-  const marginGB = devicePlan ? devicePlan.marginBytes / GIB : residentMemory
+  const marginGB = staticSplit ? staticSplit.marginGiB : devicePlan ? devicePlan.marginBytes / GIB : residentMemory
     ? residentMemory.marginBytes / GIB
     : checkExact
       ? (Math.floor(usableVramPoolGB * GIB) - requiredBytes) / GIB
@@ -4403,7 +4537,8 @@ function simulatePlacement(
             1.5
           ? 'tight'
           : 'fit'
-        : utilizationPct >= 86 || hostMemory?.status === 'tight'
+        : utilizationPct >= 86 || (staticSplit && placement.allocations.some(a => a.utilizationPct >= 86)) ||
+          hostMemory?.status === 'tight'
           ? 'tight'
           : 'fit');
 
@@ -4433,17 +4568,28 @@ function simulatePlacement(
       baseHitRate: computeZipfianExpertHitRate(share, model.numExperts, model.expertsPerTok),
     };
   };
+  // Predict the next token after prefill. The response allowance above only
+  // sizes the elastic expert cache. Capacity, placement and max context still
+  // use the entire requested window.
+  const replication = parallelismMode === 'tensor_parallel' && model.attentionType !== 'mla' &&
+    usedSlots.length > model.numKvHeads ? usedSlots.length / model.numKvHeads : 1;
+  const decodeCacheGB = Math.min(kvCacheGB, cacheAt(promptTokens, replication, true));
+  const decodeStreamGB = ramStreamedKvGB > 0 && promptTokens > STRATA_KV_RESIDENT_TOKENS
+    ? Math.min(ramStreamedKvGB, Math.max(0, decodeCacheGB - cacheAt(STRATA_KV_RESIDENT_TOKENS, replication, true)))
+    : 0;
   const commonDecodeOpts = {
     topology,
     model,
     engine,
     quantId: kernelQuant,
     buckets,
-    kvCacheGB: kvCacheGB - elasticGB,
-    vramKvGB: vramKvGB - elasticGB,
-    ramStreamedKvGB,
-    contextLength: elasticGB > 0 ? filled : contextLength,
-    activeSeqTokens: config.promptTokens !== undefined || pack ? filled : undefined,
+    kvCacheGB: decodeCacheGB,
+    kvPrecisionId: config.kvPrecisionId,
+    moeOffloadLayersUsed,
+    hostLayerKvShare: (singleLlama || devicePlan) && kvCacheGB > 0
+      ? clamp(1 - vramKvGB / kvCacheGB, 0, 1) : 0,
+    ramStreamedKvGB: decodeStreamGB,
+    contextLength: promptTokens,
     batchSize,
     resolvedOffloadMode,
     parallelismMode,
@@ -4617,6 +4763,19 @@ function simulatePlacement(
   let maxSafeContextTokens = 0;
   if (parallelIssue || cacheIssue || splitIssue || (model.gguf && !engineCompatible) || usedSlots.some(s => boardIssue(s.gpu))) {
     maxSafeContextTokens = 0;
+  } else if (staticSplit || (moeOffloadLayersUsed && buckets.gguf && engine.id === 'llamacpp' &&
+      topology.backendMode === 'cuda' && batchSize === 1 && usedSlots.length === 1 && !ramStreamedKvGB)) {
+    let lo = 0;
+    let hi = model.maxContext;
+    while (lo < hi) {
+      const n = Math.ceil((lo + hi) / 2);
+      const remaining = staticSplit ? splitStaticAt(n)?.marginGiB ?? -1 :
+        usableVramPoolGB - gpuWeightsGB - cacheAt(n) - mtpHeadVramGB -
+          (staticExpertMemory(model, n, engine.vramRuntimeOverheadGB)?.workspaceGiB ?? runtimeOverheadGB);
+      if (remaining >= 0) lo = n;
+      else hi = n - 1;
+    }
+    maxSafeContextTokens = lo;
   } else if (cpuLlama) {
     maxSafeContextTokens = Math.min(model.maxContext, cpuLlama.maxContext);
   } else if (singleLlama) {
@@ -4634,12 +4793,6 @@ function simulatePlacement(
       workspaceGiBAt: (ctx) => computeRuntimeOverheadGB(model, engine, ctx, batchSize, 1, false, false),
     });
   } else if (status !== 'oom' || (residentMemory && !canStreamKv)) {
-    const replication =
-      (parallelismMode === 'tensor_parallel' &&
-      model.attentionType !== 'mla' &&
-      usedSlots.length > model.numKvHeads
-        ? usedSlots.length / model.numKvHeads
-        : 1);
     const kvAt = (ctx: number) => cacheAt(ctx, replication);
     if (residentMemory && !canStreamKv) {
       maxSafeContextTokens = residentContextLimit(residentMemory, model.maxContext, kvAt, (ctx) =>
@@ -4704,12 +4857,13 @@ function simulatePlacement(
   const excludedSlotIndices = excludedSlots.map((s) => s.slotIndex);
   // Carry the actual simulated sizes through both launch and calculator transfer.
   // llama.cpp interprets -c 0 as the model's training context.
-  const launchConfig = pack || concurrent || cpuLlama || singleLlama || devicePlan?.kind === 'layer'
+  const launchConfig = cpuExperts !== undefined ? { ...config, contextLength, batchSize, offloadMode: 'auto' as const }
+    : pack || concurrent || cpuLlama || singleLlama || devicePlan?.kind === 'layer'
     ? { ...config, contextLength, batchSize } : config;
   const cli = unsupportedReason ? unavailableCommand(unsupportedReason)
     : model.sourceKind && !model.gguf && !model.basalt ? unavailableCommand('Import a specific weight file for a launch command.')
     : concurrent && status === 'oom' ? serverMemoryFailure
-    : devicePlan?.moe && status === 'oom' ? moeMemoryFailure
+    : (devicePlan?.moe || moeOffloadLayersUsed > 0) && status === 'oom' ? moeMemoryFailure
     : buildRigCliCommand({
     topology,
     model,
@@ -4721,7 +4875,9 @@ function simulatePlacement(
     excludedSlotIndices,
     slotAllocations,
     tensorSplitArg: placement.tensorSplitArg,
-    fixedLayerPlan: Boolean(cpuLlama) || devicePlan?.kind === 'layer',
+    fixedLayerPlan: Boolean(cpuLlama) || devicePlan?.kind === 'layer' ||
+      (engine.id === 'llamacpp' && moeOffloadLayersUsed > 0 && effectiveSpecMode === 'off' &&
+       (usedSlots.length === 1 || !!staticSplit)),
     singleLlama,
     offloadLayersUsed: cpuLlama ? model.layers : offloadLayersUsed,
     moeOffloadLayersUsed,
@@ -4993,7 +5149,7 @@ export function classifyRigPlacement(sim: RigSimulationResult): RigPlacementClas
     const hitPct = Math.round(sim.expertCacheHitRate * 100);
     return {
       kind: 'moe_streaming',
-      badgeLabel: 'MoE Streaming',
+      badgeLabel: sim.resolvedOffloadMode === 'moe_cpu_offload' ? 'CPU experts' : 'MoE Streaming',
       shortSummary:
         sim.resolvedOffloadMode === 'moe_cache'
           ? `Pins ${round1(sim.hotExpertCacheGB)} GB hot experts in VRAM (${hitPct}% hit rate) and streams ${round1(sim.coldExpertsGB)} GB cold experts from ${ramGenLabel}.`

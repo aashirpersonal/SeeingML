@@ -34,7 +34,7 @@ test('70B offers a higher precision fit and a faster fit on the original single 
   const fast = local.find((f) => f.next.quantId === 'iq2_s' && f.next.kvPrecisionId === 'q4')!;
   assert.equal(fast.next.offloadLayers, 7);
   assert.equal(fast.estimate.headroomGB, 0.17);
-  assert.equal(fast.estimate.estimatedTokPerSec, 11);
+  assert.equal(fast.estimate.estimatedTokPerSec, 10.8);
   for (const fix of local) {
     const state = update(demo, fix.patch);
     assert.deepEqual(state, fix.next);

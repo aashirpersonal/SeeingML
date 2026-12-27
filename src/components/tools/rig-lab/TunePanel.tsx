@@ -7,8 +7,10 @@ import { capacityOnly, contextName } from './labWorkflow';
 import { allowsLabMemory, labMemoryTier } from '@lib/utils/labMemory';
 import { useId, useMemo, useState } from 'react';
 import { getLabQuantFormat, round1, round2 } from '@lib/utils/llmVramEngine';
-import { classifyRigPlacement, type RigSimulationResult } from '@lib/utils/rigPhysicsEngine';
-import { rigPlatformIssue } from '@lib/utils/rigPlatform';
+import { hasExpertGates } from '@lib/inference/cpuExperts';
+import { classifyRigPlacement, llamaBackendChoice, supportsCpuExperts, supportsLegacySycl, type RigSimulationResult } from '@lib/utils/rigPhysicsEngine';
+import { ARC_DPAS_BUILD, validArcBuild } from '@lib/inference/arcPerformance';
+import { rigPlatformIssue, supportsArcBuild } from '@lib/utils/rigPlatform';
 import type { ComponentInspectorProps } from './ComponentInspector';
 import { LabImportButton, importFormatNote } from './LabImportButton';
 import { buildTuneChoices } from './tuneChoices';
@@ -101,6 +103,42 @@ export function TuneSummary({
   );
 }
 
+function ArcBuildField({ build, onCommit }: {
+  build?: number;
+  onCommit: (value?: number) => void;
+}) {
+  const [draft, setDraft] = useState(build ? String(build) : '');
+  const id = useId();
+  const raw = draft.trim().replace(/^b(?=\d)/i, '');
+  const value = raw ? Number(raw) : undefined;
+  const invalid = raw !== '' && (!/^\d{4,5}$/.test(raw) || !validArcBuild(value));
+  return (
+    <label>
+      llama.cpp build
+      <input
+        type="text"
+        inputMode="numeric"
+        placeholder="Current"
+        value={draft}
+        aria-invalid={invalid}
+        aria-describedby={id}
+        onChange={(event) => setDraft(event.currentTarget.value)}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') event.currentTarget.blur();
+          if (event.key === 'Escape') {
+            event.stopPropagation();
+            setDraft(build ? String(build) : '');
+          }
+        }}
+        onBlur={() => { if (!invalid && value !== build) onCommit(value); }}
+      />
+      <span id={id} className={invalid ? 'rt-build-error' : 'sr-only'}>
+        {invalid ? 'Use a build from 8000 to 99999 or clear for current.' : 'Optional. For example, b9853.'}
+      </span>
+    </label>
+  );
+}
+
 export function TunePanel(props: ComponentInspectorProps & { onCompareRuntimes: () => void }) {
   const {
     rig,
@@ -173,6 +211,17 @@ export function TunePanel(props: ComponentInspectorProps & { onCompareRuntimes: 
     sim?.engine.speculative.supportsDflash &&
     !(sim.engine.id === 'llamacpp' && props.topology.osSpec.id === 'macos_metal');
   const canSpeculate = !model.gguf && (canMtp || canDflash);
+  // An incompatible build can leave a locked GGUF without any recipe.
+  // Keep the selector available so the user can recover without a reset.
+  const nativeBackend =
+    (sim?.engine.id === 'llamacpp' && sim.resolvedOffloadMode !== 'cpu_only') ||
+    (!sim && model.gguf)
+      ? llamaBackendChoice(rig)
+      : null;
+  const showArcBuild = nativeBackend === 'SYCL' && supportsArcBuild(rig);
+  const olderSycl = showArcBuild && rig.arcBuild !== undefined && rig.arcBuild < ARC_DPAS_BUILD;
+  const canPlaceExperts = model.isMoE && supportsCpuExperts(rig) &&
+    (sim?.engine.id === 'llamacpp' || (!sim && (!!model.gguf || rig.cpuExpertLayers !== undefined)));
   const promptSteps = new Set([
     128,
     256,
@@ -185,6 +234,10 @@ export function TunePanel(props: ComponentInspectorProps & { onCompareRuntimes: 
     32768,
     65536,
     131072,
+    262144,
+    524288,
+    1048576,
+    context,
     Math.min(context, promptTokens),
   ]);
   const promptOptions = [...promptSteps].filter((n) => n <= context).sort((a, b) => a - b);
@@ -243,7 +296,11 @@ export function TunePanel(props: ComponentInspectorProps & { onCompareRuntimes: 
           <TuneSummary sim={sim} autoSim={autoSim} showSpeed={showSpeed} />
         ) : (
           <strong role="status">
-            {platformIssue ? 'Unsupported platform' : 'No setup fits this workload'}
+            {platformIssue
+              ? 'Unsupported platform'
+              : props.solveResult?.cannotFitDiagnostic?.unsupportedReason
+                ? 'Unsupported setup'
+                : 'No setup fits this workload'}
           </strong>
         )}
         {manual && !recovery && (
@@ -258,6 +315,7 @@ export function TunePanel(props: ComponentInspectorProps & { onCompareRuntimes: 
             <p>
               {platformIssue ??
                 sim?.unsupportedReason ??
+                props.solveResult?.cannotFitDiagnostic?.unsupportedReason ??
                 props.solveResult?.cannotFitDiagnostic?.headline ??
                 'Try fewer users or a shorter context.'}
             </p>
@@ -283,6 +341,87 @@ export function TunePanel(props: ComponentInspectorProps & { onCompareRuntimes: 
               Find models that fit
             </button>
           )}
+        </div>
+      )}
+      {showSpeed && (
+        <div>
+          <div className="rt-fields">
+            <label>
+              Prompt length
+              <select
+                value={Math.min(context, promptTokens)}
+                onChange={(e) => props.onChangePromptTokens(Number(e.target.value))}
+              >
+                {promptOptions.map((n) => (
+                  <option key={n} value={n}>
+                    {contextName(n)}{n === context ? ' · Full' : ''}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {nativeBackend && (
+              <label>
+                llama.cpp backend
+                <select
+                  value={rig.llamaBackend ?? 'default'}
+                  onChange={(e) => props.onChangeRig({
+                    ...rig,
+                    llamaBackend: e.target.value === 'vulkan' || e.target.value === 'sycl_legacy'
+                      ? e.target.value : undefined,
+                  })}
+                >
+                  <option value="default">{nativeBackend} · {olderSycl ? 'Legacy by default' : 'Default'}</option>
+                  {supportsLegacySycl(rig) && <option value="sycl_legacy">SYCL · Legacy attention</option>}
+                  <option value="vulkan">Vulkan</option>
+                </select>
+              </label>
+            )}
+            {showArcBuild && (
+              <ArcBuildField
+                key={rig.arcBuild ?? 'current'}
+                build={rig.arcBuild}
+                onCommit={(arcBuild) => props.onChangeRig({ ...rig, arcBuild })}
+              />
+            )}
+            {canPlaceExperts && (
+              <label>
+                Experts on CPU
+                <select
+                  value={rig.cpuExpertLayers === model.layers ? 'all' : rig.cpuExpertLayers ?? 'auto'}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    props.onChangeRig({
+                      ...rig,
+                      cpuExpertLayers: value === 'auto' ? undefined
+                        : value === 'all' || value === 'gate' ? value : Number(value),
+                    });
+                  }}
+                >
+                  <option value="auto">Auto</option>
+                  <option value="all">All {model.layers} layers</option>
+                  {hasExpertGates(model) && <option value="gate">Gate projections only</option>}
+                  {Array.from({ length: model.layers - 1 }, (_, i) => (
+                    <option key={i} value={i + 1}>First {i + 1} {i ? 'layers' : 'layer'}</option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </div>
+          {canPlaceExperts && (
+            <p>
+              {rig.cpuExpertLayers === 'gate'
+                ? 'The CPU runs the gate projection in every expert layer. Up and down projections stay on the GPU.'
+                : 'Choose how many layers run their routed experts on the CPU. Attention stays on the GPU.'}
+            </p>
+          )}
+          <p>
+            Speed uses the prompt length. Memory reserves {contextName(context)} per user.
+            {showArcBuild && ' Enter the build number from llama-cli --version to match an older benchmark. Clear it for current estimates.'}
+            {nativeBackend === 'SYCL' && !olderSycl && supportsLegacySycl(rig) && rig.llamaBackend !== 'vulkan' &&
+              ' Use legacy attention for older builds or when GGML_SYCL_FA_DPAS is set to 0.'}
+            {nativeBackend && rig.llamaBackend === 'vulkan' &&
+              ' Use a Vulkan build and check the device order with --list-devices.'}
+          </p>
         </div>
       )}
       {model.basalt || (sim && isQwenBasalt(model, sim.engine.id)) ? (
@@ -311,7 +450,7 @@ export function TunePanel(props: ComponentInspectorProps & { onCompareRuntimes: 
       ) : model.gguf ? (
         <div>
           <strong>
-            {getLabQuantFormat(model.gguf.quantId).shortLabel} · Fixed by the GGUF file
+            {model.gguf.quantLabel ?? getLabQuantFormat(model.gguf.quantId).shortLabel} · Fixed by the GGUF file
           </strong>
           <p>
             <bdi>{model.gguf.filename}</bdi> uses llama.cpp with one user.
@@ -435,71 +574,60 @@ export function TunePanel(props: ComponentInspectorProps & { onCompareRuntimes: 
           </select>
         </label>
       </div>
-      <details>
-        <summary>Advanced workload</summary>
-        <div className="rt-fields">
-          <label>
-            Prompt tokens
-            <select
-              value={Math.min(context, promptTokens)}
-              onChange={(e) => props.onChangePromptTokens(Number(e.target.value))}
-            >
-              {promptOptions.map((n) => (
-                <option key={n} value={n}>
-                  {n.toLocaleString('en-US')}
-                </option>
-              ))}
-            </select>
-          </label>
-          {showSpeed && (
-            <label>
-              Min. speed for quality
-              <select
-                value={props.minUsableTokPerSec}
-                onChange={(e) => props.onChangeMinUsableTokPerSec(Number(e.target.value))}
-              >
-                {[10, 15, 30].map((n) => (
-                  <option key={n} value={n}>
-                    {n} tok/s
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          {canSpeculate && (
-            <label>
-              Speculative decoding
-              <select
-                value={speculativePreference}
-                onChange={(e) =>
-                  props.onChangeSpeculativePreference(
-                    e.target.value as typeof speculativePreference,
-                  )
-                }
-              >
-                <option value="auto">Auto</option>
-                <option value="off">Off</option>
-                {canMtp && <option value="mtp">MTP</option>}
-                {canDflash && <option value="dflash">DFlash</option>}
-              </select>
-            </label>
-          )}
-          {canSpeculate && speculativePreference !== 'off' && (
-            <label>
-              Workload
-              <select
-                value={speculativeWorkload}
-                onChange={(e) =>
-                  props.onChangeSpeculativeWorkload(e.target.value as typeof speculativeWorkload)
-                }
-              >
-                <option value="code">Code</option>
-                <option value="prose">Prose</option>
-              </select>
-            </label>
-          )}
-        </div>
-      </details>
+      {(showSpeed || canSpeculate) && (
+        <details>
+          <summary>Advanced workload</summary>
+          <div className="rt-fields">
+            {showSpeed && (
+              <label>
+                Min. speed for quality
+                <select
+                  value={props.minUsableTokPerSec}
+                  onChange={(e) => props.onChangeMinUsableTokPerSec(Number(e.target.value))}
+                >
+                  {[10, 15, 30].map((n) => (
+                    <option key={n} value={n}>
+                      {n} tok/s
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {canSpeculate && (
+              <label>
+                Speculative decoding
+                <select
+                  value={speculativePreference}
+                  onChange={(e) =>
+                    props.onChangeSpeculativePreference(
+                      e.target.value as typeof speculativePreference,
+                    )
+                  }
+                >
+                  <option value="auto">Auto</option>
+                  <option value="off">Off</option>
+                  {canMtp && <option value="mtp">MTP</option>}
+                  {canDflash && <option value="dflash">DFlash</option>}
+                </select>
+              </label>
+            )}
+            {canSpeculate && speculativePreference !== 'off' && (
+              <label>
+                Workload
+                <select
+                  value={speculativeWorkload}
+                  onChange={(e) =>
+                    props.onChangeSpeculativeWorkload(e.target.value as typeof speculativeWorkload)
+                  }
+                >
+                  <option value="code">Code</option>
+                  <option value="prose">Prose</option>
+                </select>
+              </label>
+            )}
+          </div>
+        </details>
+      )}
       <details>
         <summary>Electricity cost</summary>
         <label className="rt-rate">

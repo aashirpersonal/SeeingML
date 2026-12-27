@@ -19,7 +19,7 @@ import {
 } from '../inference/residentMemory';
 import { resolvePreloadGroup, resolvePreloadMemory, type PreloadGroupRequest, type PreloadRequest } from '../inference/preloadMemory';
 import { llamaParallelIssue, llamaCacheLength, llamaRequestLength } from '../inference/llamaContext';
-import { llamaFrontend, serverMemoryFailure, moeMemoryFailure, fixedLlamaFlags, llamaCacheFlags, llamaExecutionFlag, fixedLlamaModel } from './llamaLaunch';
+import { llamaFrontend, serverMemoryFailure, moeMemoryFailure, fixedLlamaFlags, llamaCacheFlags, llamaExecutionFlag, fixedLlamaModel, llamaModelArgs } from './llamaLaunch';
 import {
   llamaPlanIssue, llamaCacheLayout, llamaGpuLayerFlag, cpuLlamaLayout, planCpuLlama, type CpuLlamaPlan, planSingleLlama, type SingleLlamaPlan,
 } from '../inference/llamaLayers';
@@ -29,6 +29,9 @@ import { planLlamaWorkspace } from '../inference/llamaWorkspace';
 import { usesPaddedBuffers } from '../inference/llamaAllocation';
 import { searchLlamaGpuGroups } from '../inference/llamaGpuGroups';
 import { planDenseDevices, planPreloadDevices, maximizeLlamaSplit, layerSplitUnits, llamaBackendIssue, llamaSplitIssue, tensorIssue, type DevicePlan, type PreloadPlacement } from '../inference/devicePlan';
+import { arcHybridDecode, arcKvReadSeconds } from '../inference/arcPerformance';
+import { vegaDecodeCalibration } from '../inference/vegaPerformance';
+import { CPU_EXPERT_STREAM_EFFICIENCY, cpuExpertFraction, staticExpertMemory } from '../inference/cpuExperts';
 import { uniformAttention, ELEMENT_BYTES, estimateCacheBytes, recurrentStateBytes, type AttentionType, type KvPrecisionId } from '../inference/cache';
 export { kvElementsPerTokenPerLayer, type AttentionType, type KvPrecisionId } from '../inference/cache';
 import { estimateWeights, validGgufLayerTotals, type WeightBuckets } from '../inference/weights';
@@ -1368,7 +1371,7 @@ export function computeInferenceWeightBuckets(
   quantId: LabQuantId,
 ): WeightBuckets {
   const nativeId = getModelNativeQuantId(model);
-  const format = getLabQuantFormat(quantId === 'native' ? 'fp16' : quantId);
+  const format = getLabQuantFormat(quantId === 'native' && model.gguf?.quantId !== 'native' ? 'fp16' : quantId);
   const quant = quantId === 'native' && model.nativeWeightsBpw
     ? { ...format, shortLabel: model.nativeQuantLabel ?? 'Native Mixed' }
     : format;
@@ -1668,6 +1671,7 @@ function estimateTrainingMemory(
 
 export interface MoeStreamingSpeedOpts {
   readonly mode: 'strata' | 'llamacpp_lru' | 'llamacpp_moe';
+  readonly cpuLayers?: number;
   readonly activeRoutedShare: number;
   readonly expertCacheHitRate: number;
   readonly hotExpertFraction?: number;
@@ -1707,9 +1711,11 @@ export interface HardwareDecodeCalibration {
  */
 export function computeHardwareDecodeCalibration(opts: {
   readonly gpu: Pick<GpuPreset, 'vendor' | 'arch' | 'isAppleSilicon' | 'isCpuOnly' | 'isUnified'>;
-  readonly model: Pick<ModelPreset, 'isMoE' | 'attentionLayerRatio' | 'numExperts'>;
+  readonly model: Pick<ModelPreset, 'isMoE' | 'attentionLayerRatio' | 'numExperts'> &
+    Partial<Pick<ModelPreset, 'layers' | 'sparseAttnTopK' | 'sparseTableParamsB'>>;
   readonly engineKind: 'mlx' | 'strata_basalt' | 'standard';
   readonly useDenseActive?: boolean;
+  readonly vulkan?: boolean;
 }): HardwareDecodeCalibration {
   const { gpu, model, engineKind, useDenseActive = false } = opts;
   if (gpu.isCpuOnly) {
@@ -1746,14 +1752,16 @@ export function computeHardwareDecodeCalibration(opts: {
     };
   }
 
-  if (gpu.vendor === 'amd' && gpu.arch === 'rdna4' && effectiveIsMoE) {
+  // The native AMD routing costs do not describe llama.cpp's Vulkan kernels.
+  // Use the shared MoE model for Vulkan until a build-specific profile is measured.
+  if (!opts.vulkan && gpu.vendor === 'amd' && gpu.arch === 'rdna4' && effectiveIsMoE) {
     return {
       bwEfficiencyScale: engineKind === 'strata_basalt' ? 0.94 : 0.92,
       extraPerLayerOhMs: engineKind === 'strata_basalt' ? 0.015 : 0.024,
     };
   }
 
-  if (gpu.vendor === 'amd' && gpu.arch === 'rdna3' && effectiveIsMoE) {
+  if (!opts.vulkan && gpu.vendor === 'amd' && gpu.arch === 'rdna3' && effectiveIsMoE) {
     return {
       bwEfficiencyScale: engineKind === 'strata_basalt' ? 0.88 : 0.8,
       extraPerLayerOhMs: engineKind === 'strata_basalt' ? 0.035 : 0.085,
@@ -1782,6 +1790,17 @@ export function computeHardwareDecodeCalibration(opts: {
 
   if (isHybrid) {
     extraPerLayerOhMs += 0.006;
+    // Retain the existing Blackwell hybrid MoE calibration (Reddit batch 2,
+    // case 4b). Its 2.688 ms dispatch budget was spread across 48 blocks
+    // at 56 µs each. The checkpoint actually has 40, for 67.2 µs per block.
+    // Sparse attention and lookup-table graphs have their own latency budget.
+    if (
+      !opts.vulkan && gpu.arch === 'blackwell' && effectiveIsMoE &&
+      !model.sparseAttnTopK && !model.sparseTableParamsB &&
+      model.layers === 40 && model.numExperts === 256 && model.attentionLayerRatio === 0.25
+    ) {
+      extraPerLayerOhMs += 0.0112;
+    }
   }
 
   return { bwEfficiencyScale, extraPerLayerOhMs };
@@ -1809,7 +1828,7 @@ export function hasNativeSparseAttnKernel(
 }
 
 /**
- * Shared low-occupancy FlashAttention decode compute time for long-context sweeps (>= 24K ctx).
+ * Shared low-occupancy FlashAttention decode compute time at the occupied sequence length.
  * Reused identically by both llmVramEngine.ts and rigPhysicsEngine.ts so 1K -> 1M context
  * decay curves reflect real GQA FlashAttention vector/softmax compute alongside KV bandwidth.
  * Speculative verification amortizes the shared KV scan across verifyTokens via higher MMA occupancy.
@@ -1830,7 +1849,7 @@ export function computeDecodeAttentionComputeSec(opts: {
     totalFp16Tflops,
     sparseAttnActive,
   } = opts;
-  if (contextLength < 24576 || totalFp16Tflops <= 0) return 0;
+  if (contextLength <= 0 || totalFp16Tflops <= 0) return 0;
 
   let globalAttnLayers = 0;
   let globalHeadDim = model.headDim;
@@ -1901,6 +1920,8 @@ export function estimateDecodeTokPerSec(
   runtime: RuntimeEngine = 'llamacpp',
   streamedKvRatioFallback = 0,
   nonExpertActiveBpw?: number,
+  kvPrecisionId?: KvPrecisionId,
+  quantId?: QuantId,
 ): number {
   const activeParamsB = useDenseActive ? model.totalParamsB : model.activeParamsB;
   const effectiveNodes = isSingleNodeCpuOnly(gpu) ? 1 : Math.max(1, gpuCount);
@@ -1963,8 +1984,11 @@ export function estimateDecodeTokPerSec(
       : bpw;
   const singleStreamActiveNonExpertGB =
     (activeParamsB * (1 - resolvedActiveRoutedShare) * 1e9 * (nonExpBpwEff / 8)) / GIB;
-  const singleStreamActiveRoutedGB =
-    (activeParamsB * resolvedActiveRoutedShare * 1e9 * (bpw / 8)) / GIB;
+  // In mixed GGUFs the routed experts can use a different precision from
+  // the backbone. The tensor inventory supersedes the blended average.
+  const singleStreamActiveRoutedGB = !useDenseActive && model.gguf?.routedExpertBytes
+    ? model.gguf.routedExpertBytes * (moeK / moeE) / GIB
+    : (activeParamsB * resolvedActiveRoutedShare * 1e9 * (bpw / 8)) / GIB;
   const activeWeightsGB =
     singleStreamActiveNonExpertGB + singleStreamActiveRoutedGB * routedBatchScale;
 
@@ -2016,7 +2040,7 @@ export function estimateDecodeTokPerSec(
     ? 0
     : Math.max(4, gpu.fp16Tflops * effectiveNodes);
   const decodeAttnComputeSeconds =
-    !gpu.isCpuOnly && contextLength >= 24576
+    !gpu.isCpuOnly
       ? computeDecodeAttentionComputeSec({
           model,
           contextLength,
@@ -2172,7 +2196,17 @@ export function estimateDecodeTokPerSec(
       multiGpuFactor = effectiveNodes === 2 ? 1.55 : effectiveNodes <= 4 ? 2.15 : 2.25;
     }
   }
-  const hwCal = computeHardwareDecodeCalibration({
+  const resident = effectiveNodes === 1 && !useDenseActive && !moeStreamingOpts &&
+    !offloadLayers && !offloadTables && !ssdTableOffload && !streamedKvRatioFallback;
+  const arc = resident && batchSize === 1
+    ? arcHybridDecode({
+        gpu, model, engine: runtime, backend: 'sycl', quant: quantId,
+        precision: kvPrecisionId, depth: contextLength,
+      })
+    : undefined;
+  const hwCal = (resident && vegaDecodeCalibration({
+    gpu, model, engineId: runtime, backend: 'rocm', bpw, batchSize,
+  })) || computeHardwareDecodeCalibration({
     gpu,
     model,
     engineKind:
@@ -2196,8 +2230,9 @@ export function estimateDecodeTokPerSec(
     const nonExpertBpw = moeStreamingOpts.nonExpertBpw ?? bpw;
     const activeNonExpertGB =
       (activeParamsB * (1 - routedShare) * 1e9 * (nonExpertBpw / 8)) / GIB;
-    const activeRoutedGB =
-      ((activeParamsB * routedShare * 1e9 * (bpw / 8)) / GIB) * routedBatchScale;
+    const activeRoutedGB = moeStreamingOpts.mode === 'llamacpp_moe' && model.gguf?.routedExpertBytes
+      ? singleStreamActiveRoutedGB * routedBatchScale
+      : ((activeParamsB * routedShare * 1e9 * (bpw / 8)) / GIB) * routedBatchScale;
     const hitRate = Math.max(0, Math.min(1, moeStreamingOpts.expertCacheHitRate));
     const gpuRoutedGB = activeRoutedGB * hitRate;
     const missRoutedGB = activeRoutedGB * (1 - hitRate);
@@ -2305,8 +2340,11 @@ export function estimateDecodeTokPerSec(
     } else {
       // llama.cpp --n-cpu-moe: static CPU DDR compute for offloaded routed-expert layers
       const hostRamBwGBs = CPU_DDR_BANDWIDTH_GBS * ramScale;
-      cpuReadSeconds =
-        missRoutedGB > 0 ? missRoutedGB / (hostRamBwGBs * GB_TO_GIB * dequantEff) : 0;
+      const efficiency = ramScale < 2 && batchSize === 1 ? CPU_EXPERT_STREAM_EFFICIENCY : 1;
+      cpuReadSeconds = missRoutedGB / (hostRamBwGBs * GB_TO_GIB * dequantEff * efficiency);
+      // The Calculator assumes a standard desktop link and two 8 μs hops per CPU block.
+      const cpuLayers = moeStreamingOpts.cpuLayers ?? Math.round(model.layers * (1 - hitRate));
+      pcieKvSeconds += cpuLayers * (16e-6 + 4 * batchSize * model.hiddenDim / (pcieKvBwGBs * 1e9));
     }
   } else {
     const dequantEff = !useDenseActive && bpw < 3.5 ? 0.8 : 1.0;
@@ -2316,8 +2354,14 @@ export function estimateDecodeTokPerSec(
     const pcieKvReadGB = effectiveKvReadGB * streamedKvFrac;
     const pcieKvBwGBs =
       ramType === 'ddr3' ? 13 : ramType === 'ddr4' ? 20 : PCIE_GEN4_STREAM_BW_GBS;
-    gpuReadSeconds =
-      gpuActiveGB / (effectiveGpuBWGiBs * dequantEff) + vramKvReadGB / effectiveGpuBWGiBs;
+    const scan = resident && batchSize === 1
+      ? arcKvReadSeconds({
+          gpu, model, backend: 'sycl', engine: runtime, precision: kvPrecisionId, vramKvReadGB,
+          effectiveGpuBWGiBs, attentionComputeSec: decodeAttnComputeSeconds,
+        })
+      : vramKvReadGB / effectiveGpuBWGiBs;
+    const weightRead = gpuActiveGB / ((arc?.weightGiBs ?? effectiveGpuBWGiBs) * dequantEff);
+    gpuReadSeconds = weightRead + Math.max(scan, (arc?.scanFloorSec ?? 0) - decodeAttnComputeSeconds);
     pcieKvSeconds =
       pcieKvReadGB > 0 ? pcieKvReadGB / (pcieKvBwGBs * GB_TO_GIB) : 0;
     cpuReadSeconds =
@@ -2343,7 +2387,7 @@ export function estimateDecodeTokPerSec(
   const appliedExtraOhMs =
     moeStreamingOpts?.mode === 'llamacpp_lru' && !gpu.isAppleSilicon && !(gpu.vendor === 'amd' && (gpu.arch === 'rdna3' || gpu.arch === 'rdna4'))
       ? 0
-      : hwCal.extraPerLayerOhMs;
+      : (arc?.extraPerLayerOhMs ?? hwCal.extraPerLayerOhMs);
   const perLayerOverheadMs = basePerLayerOverheadMs + appliedExtraOhMs;
   let syncOverheadMs = 0;
   if (effectiveNodes > 1) {
@@ -2641,16 +2685,21 @@ function buildRunCommand(
     };
   }
 
-  const kvFlag = llamaCacheFlags(
-    state.kvPrecisionId, Boolean(cpuLlama || singleLlama || devicePlan?.kind === 'layer'),
-  );
+  const fixedExperts = state.runtime === 'llamacpp' && moeOffloadLayers > 0 &&
+    state.gpuCount === 1 && !gpu.isUnified && !gpu.isCpuOnly;
+  const fixedLaunch = Boolean(cpuLlama || singleLlama || devicePlan?.kind === 'layer' || fixedExperts);
+  const kvFlag = llamaCacheFlags(state.kvPrecisionId, fixedLaunch);
   const quantTag = state.quantId.toUpperCase();
   const slots = state.runtime === 'llamacpp' ? state.batchSize : 1;
-  const launch = llamaFrontend(state.contextLength, slots, Boolean(cpuLlama || singleLlama || devicePlan?.kind === 'layer'));
+  const launch = llamaFrontend(state.contextLength, slots, fixedLaunch);
+
+  const llamaSource = () => fixedLaunch || model.gguf
+    ? fixedLlamaModel(model.id, quantTag, model.gguf?.filename, model.gguf?.shardCount)
+    : llamaModelArgs(model.id, repo, quantTag, { effectiveMode: 'off', draftTokens: 0 });
 
   // Pure CPU + System RAM inference (single node OR distributed mini-PC CPU cluster)
   if (cpuLlama) {
-    const { note, target } = fixedLlamaModel(model.id, quantTag, model.gguf?.filename);
+    const { note, target } = llamaSource();
     return {
       label: slots > 1 ? 'llama.cpp CPU Server' : 'llama.cpp CPU-Only Command',
       command: `${note}${launch.program} ${target} -ngl 0${fixedLlamaFlags(0, undefined, 0, slots)} ${launch.context}${kvFlag} -fa on`,
@@ -2668,13 +2717,10 @@ function buildRunCommand(
           ? state.clusterInterconnect
           : (gpu.defaultInterconnect ?? 'usb3_10g'),
       );
-      const nativeTag =
-        state.quantId === 'fp8' || state.quantId === 'fp16'
-          ? state.quantId.toUpperCase()
-          : quantTag;
+      const source = llamaSource();
       return {
         label: `Distributed CPU Cluster CLI (${state.gpuCount}x)`,
-        command: `# Distributed across ${state.gpuCount}x ${gpu.shortName} (${round1(gpu.vramGB * state.gpuCount)} GB RAM, ${linkSpec.label})\n# Start rpc-server (or distributed CPU worker) on each worker node, then run coordinator:\n${dioNote}${launch.program} -hf ${repo}:${nativeTag} --rpc <worker1:50052,...,worker${state.gpuCount - 1}:50052> -ngl 0${dioFlag} ${launch.context}${kvFlag} -fa on`,
+        command: `# Distributed across ${state.gpuCount}x ${gpu.shortName} (${round1(gpu.vramGB * state.gpuCount)} GB RAM, ${linkSpec.label})\n# Start rpc-server (or distributed CPU worker) on each worker node, then run coordinator:\n${source.note}${dioNote}${launch.program} ${source.target} --rpc <worker1:50052,...,worker${state.gpuCount - 1}:50052> -ngl 0${dioFlag} ${launch.context}${kvFlag} -fa on`,
       };
     }
     if (state.runtime === 'ollama') {
@@ -2687,8 +2733,7 @@ function buildRunCommand(
         command: `${ollamaSsdNote}OLLAMA_NUM_GPU=0 OLLAMA_NUM_CTX=${state.contextLength} ollama run ${ollamaTag}`,
       };
     }
-    const source = model.gguf ? fixedLlamaModel(model.id, quantTag, model.gguf.filename)
-      : { note: '', target: `-hf ${repo}:${quantTag}` };
+    const source = llamaSource();
     return {
       label: slots > 1 ? 'llama.cpp CPU Server' : 'llama.cpp CPU-Only Command',
       command: `${source.note}${dioNote}${launch.program} ${source.target} -ngl 0 ${llamaExecutionFlag(0)} -t $(nproc)${dioFlag} ${launch.context}${kvFlag} -fa on`,
@@ -2849,7 +2894,8 @@ function buildRunCommand(
     state.llamaMoeCache &&
     strataMeta?.moeStreamingEngine === 'llamacpp_lru'
   ) {
-    const baseCmd = `llama-server -hf ${repo}:${quantTag} -ngl 999 -cmoe${slots === 1 ? ' --fit off -np 1' : ''} --moe-cache-mib ${strataMeta.llamaMoeCacheMib} --moe-cache-cpu-share ${strataMeta.llamaMoeCacheCpuShare.toFixed(2)} --load-mode mmap --lazy-mode on${otFlag} ${launch.context}${kvFlag} -fa on`;
+    const source = llamaSource();
+    const baseCmd = `${source.note}llama-server ${source.target} -ngl 999 -cmoe${slots === 1 ? ' --fit off -np 1' : ''} --moe-cache-mib ${strataMeta.llamaMoeCacheMib} --moe-cache-cpu-share ${strataMeta.llamaMoeCacheCpuShare.toFixed(2)} --load-mode mmap --lazy-mode on${otFlag} ${launch.context}${kvFlag} -fa on`;
 
     if (strataMeta.status === 'oom') {
       const oomDetail =
@@ -2912,10 +2958,9 @@ function buildRunCommand(
       : '';
   const cudaCount = gpu.vendor === 'nvidia' && gpu.id !== 'custom' ? state.gpuCount : 0;
   const fixedSplitFlag = singleLlama ? fixedLlamaFlags(singleLlama.gpuLayers, undefined, cudaCount, slots)
+    : fixedExperts ? fixedLlamaFlags(gpuLayers, undefined, cudaCount, slots)
     : devicePlan?.kind === 'layer' ? fixedLlamaFlags(gpuLayers, devicePlan.devices.length > 1 ? layerSplitUnits(devicePlan).join(',') : undefined, cudaCount, slots) : '';
-  const { note, target } = fixedSplitFlag || model.gguf
-    ? fixedLlamaModel(model.id, quantTag, model.gguf?.filename)
-    : { note: '', target: `-hf ${repo}:${quantTag}` };
+  const { note, target } = llamaSource();
   const unifiedSsdDioHeader =
     gpu.isUnified && ssdOffloadedTableGB > 0
       ? `# Direct I/O (--load-mode dio --lazy-mode on) streams the ~${round1(ssdOffloadedTableGB)} GB O(1) sparse table lazily from ${storageSpec.shortLabel}, avoiding OS page-cache RAM bloat\n`
@@ -2952,7 +2997,8 @@ function computeCpuFriendlyHint(
     false,
     true,
   );
-  const gpuOnlyCurrentQuant = isGpuOnlyQuant(state.quantId);
+  const gpuOnlyCurrentQuant = isGpuOnlyQuant(state.quantId) &&
+    !(state.runtime === 'llamacpp' && state.quantId === 'mxfp4' && model.nativeQuantId === 'mxfp4');
   const currentWeights = computeInferenceWeightBuckets(model, state.quantId);
   const q4Calc = computeInferenceWeightBuckets(model, 'q4_k_m');
   const q4Bpw = q4Calc.effectiveBpw;
@@ -3281,7 +3327,7 @@ function buildSmartFixes(
     const isHardwareCompatibleQuant = (qId: QuantId): boolean => {
       if (qId === 'nvfp4') return Boolean(gpu.supportsNvfp4);
       if (qId === 'mxfp4') {
-        if (gpu.isCpuOnly) return false;
+        if (gpu.isCpuOnly) return state.runtime === 'llamacpp' && qId === nativeId;
         return Boolean(gpu.supportsNvfp4) || gpu.id === 'mi355x-288' || qId === nativeId;
       }
       if (qId === 'fp8') return Boolean(gpu.supportsFp8);
@@ -3926,12 +3972,12 @@ function calculateVramBreakdownInternal(
       ? state.prefixCacheShare
       : 0;
   const concurrent = state.mode === 'inference' && state.runtime === 'llamacpp' && state.batchSize > 1;
-  const cacheAt = (length: number) => estimateCacheBytes(model, {
-    length: concurrent ? llamaCacheLength(length) : length,
+  const cacheAt = (length: number, occupied = false) => estimateCacheBytes(model, {
+    length: concurrent && !occupied ? llamaCacheLength(length) : length,
     batch: state.batchSize,
     precision: state.kvPrecisionId,
     prefixShare: effectivePrefixShare,
-    multiplier: kvOverheadMultiplier,
+    multiplier: occupied ? tpKvReplicationFactor : kvOverheadMultiplier,
   });
 
   if (state.mode === 'inference') {
@@ -4177,20 +4223,25 @@ function calculateVramBreakdownInternal(
       isMoeExpertOffloadActive = true;
       offloadedTableGB =
         canHostRamOffloadTable && state.offloadTables && sparseTableGB > 0 ? sparseTableGB : 0;
-      const moeOffloadGB =
-        clampedMoeOffload >= model.layers
-          ? routedExpertsGB
-          : routedExpertPerLayerGB * clampedMoeOffload;
-      ramOffloadGB = offloadedTableGB + moeOffloadGB;
+      const cpuShare = cpuExpertFraction(model, clampedMoeOffload);
+      const moeOffloadGB = routedExpertsGB * cpuShare;
+      const cudaFile = gpu.vendor === 'nvidia' && buckets.gguf && state.batchSize === 1;
+      const memory = cudaFile && effectiveGpuCount === 1
+        ? staticExpertMemory(model, state.contextLength, getInferenceEngine('llamacpp').vramRuntimeOverheadGB) : null;
+      if (memory) runtimeOverheadGB = activationsAndRuntimeGB = memory.workspaceGiB;
+      // Only graph scratch is CUDA-specific. dev_input lives on the host.
+      const inputGiB = buckets.gguf && !model.tieWordEmbeddings ? buckets.inputEmbeddingGB : 0;
+      ramOffloadGB = offloadedTableGB + moeOffloadGB + inputGiB;
       gpuWeightsGB = Math.max(0, totalWeightsGB - ramOffloadGB);
       hotExpertCacheGB = Math.max(0, routedExpertsGB - moeOffloadGB);
       coldExpertsGB = moeOffloadGB;
-      hotExpertFraction = Math.max(0, 1 - clampedMoeOffload / Math.max(1, model.layers));
+      hotExpertFraction = 1 - cpuShare;
       expertCacheHitRate = hotExpertFraction;
       requiredHostRamGB = ramOffloadGB;
       ramResidentTableGB = offloadedTableGB;
       moeSpeedOpts = {
         mode: 'llamacpp_moe',
+        cpuLayers: clampedMoeOffload,
         activeRoutedShare,
         expertCacheHitRate,
         hotExpertFraction,
@@ -4239,11 +4290,14 @@ function calculateVramBreakdownInternal(
     const isSsdTableOffloadActive = ssdOffloadedTableGB > 0.05;
     const streamedKvRatioFallback =
       !moeSpeedOpts && kvCacheGB > 0 ? Math.min(0.98, ramStreamedKvGB / kvCacheGB) : 0;
+    // Full-window estimate. Page fragmentation and alignment reserve memory
+    // but are not additional tokens for attention to read.
+    const decodeKvGB = cacheAt(state.contextLength, true).allocatedBytes / GIB;
     estimatedTokPerSec = round1(
       estimateDecodeTokPerSec(
         model,
         activeDecodeBpw,
-        kvCacheGB,
+        decodeKvGB,
         gpu,
         effectiveGpuCount,
         clampedOffload,
@@ -4259,6 +4313,8 @@ function calculateVramBreakdownInternal(
         state.runtime,
         streamedKvRatioFallback,
         buckets.nonExpertActiveBpw,
+        state.kvPrecisionId,
+        state.quantId,
       ),
     );
 
@@ -4267,7 +4323,7 @@ function calculateVramBreakdownInternal(
         estimateDecodeTokPerSec(
           model,
           effectiveBpw,
-          kvCacheGB,
+          decodeKvGB,
           gpu,
           effectiveGpuCount,
           clampedOffload,
@@ -4327,8 +4383,11 @@ function calculateVramBreakdownInternal(
     ? null
     : !engine.supportedVendors.includes(gpu.vendor) || (engine.requiresDiscreteGpu && gpu.isUnified)
       ? `${engine.shortLabel} has no supported configuration for this hardware.`
-      : strataUnsupportedReason ?? precisionIssue(gpu, state.quantId, state.kvPrecisionId, model.nativeQuantId) ?? formatIssue(
-          engine, getLabQuantFormat(state.quantId), state.kvPrecisionId, model.nativeQuantId,
+      : strataUnsupportedReason ?? precisionIssue(
+          gpu, state.quantId, state.kvPrecisionId, model.nativeQuantId,
+          engine.id === 'llamacpp' && clampedOffload >= model.layers,
+        ) ?? formatIssue(
+          engine, getLabQuantFormat(state.quantId), state.kvPrecisionId, model, gpu.vendor === 'nvidia' ? 'cuda' : gpu.vendor,
         );
   const hypothetical = state.mode === 'inference' && state.runtime === 'llamacpp' &&
     state.kvStreaming && !gpu.isUnified && !gpu.isCpuOnly;
@@ -4463,7 +4522,7 @@ function calculateVramBreakdownInternal(
 
   const fixedSplit = budget && !gpu.isUnified && !model.isMoE && !offloadedTableGB &&
     !formatError && (clampedOffload > 0 || hypothetical);
-  const hostMemory = cpuLlama ? cpuLlama.host : singleLlama ? singleLlama.host : devicePlan ? devicePlan.host : fixedSplit
+  const hostMemory = cpuLlama ? cpuLlama.host : singleLlama ? singleLlama.host : devicePlan ? devicePlan.host : (fixedSplit || isMoeExpertOffloadActive)
     ? evaluateHostMemory(
         hostGiB,
         ramOffloadGB - ramStreamedKvGB,
@@ -4472,7 +4531,7 @@ function calculateVramBreakdownInternal(
     : null;
   const deviceStatus: FitStatus =
     devicePlan?.status ?? residentMemory?.status ??
-    ((fixedSplit ? overflowGB > 0 : overflowGB > 0.01)
+    ((fixedSplit || isMoeExpertOffloadActive ? overflowGB > 0 : overflowGB > 0.01)
       ? 'oom'
       : isMoeStreamingActive
         ? hotExpertFraction < 0.08 ||
@@ -4488,7 +4547,7 @@ function calculateVramBreakdownInternal(
     hostMemory?.status === 'oom' ? 'oom'
     : hostMemory?.status === 'tight' && deviceStatus === 'fit' ? 'tight'
     : deviceStatus;
-  if ((concurrent || devicePlan?.moe) && status === 'oom') estimatedTokPerSec = denseComparisonTokPerSec = null;
+  if ((concurrent || devicePlan?.moe || isMoeExpertOffloadActive) && status === 'oom') estimatedTokPerSec = denseComparisonTokPerSec = null;
   const isActiveKvStream =
     state.mode === 'inference' &&
     !gpu.isCpuOnly &&
@@ -4511,15 +4570,21 @@ function calculateVramBreakdownInternal(
         ? nonExpertWeightsGB + runtimeOverheadGB + vramReserveGB + minExpertCacheFloorGB
         : nonExpertWeightsGB + runtimeOverheadGB
       : gpuWeightsGB + runtimeOverheadGB;
-  const maxVramContextTokens = boardError || artifactError ? 0 : cpuLlama ? cpuLlama.maxContext : singleLlama ? singleLlama.maxContext : devicePlan ? devicePlan.maxContext : hostMemory && budget
+  const maxVramContextTokens = boardError || artifactError ? 0 : cpuLlama ? cpuLlama.maxContext : singleLlama ? singleLlama.maxContext : devicePlan ? devicePlan.maxContext : hostMemory && (budget || isMoeExpertOffloadActive)
     ? splitContextLimit({
         ceiling: Math.max(1048576, model.maxContext),
-        deviceBytes: budget.usableBytes,
+        deviceBytes: budget?.usableBytes ?? Math.floor(cap.usableGB * GIB),
         deviceWeightsGiB: gpuWeightsGB,
         host: hostMemory,
-        residentTokens: state.kvStreaming ? STRATA_KV_RESIDENT_TOKENS : Math.max(1048576, model.maxContext),
+        residentTokens: state.kvStreaming && !isMoeExpertOffloadActive ? STRATA_KV_RESIDENT_TOKENS : Math.max(1048576, model.maxContext),
         cacheGiBAt: (ctx) => cacheAt(ctx).allocatedBytes / GIB,
-        workspaceGiBAt: (ctx) => estimateInferenceRuntimeGB(model, ctx, state.batchSize, 1, state.runtime, false),
+        workspaceGiBAt: (ctx) => {
+          if (isMoeExpertOffloadActive && gpu.vendor === 'nvidia' && effectiveGpuCount === 1 && state.batchSize === 1) {
+            const memory = staticExpertMemory(model, ctx, engine.vramRuntimeOverheadGB);
+            if (memory) return memory.workspaceGiB;
+          }
+          return estimateInferenceRuntimeGB(model, ctx, state.batchSize, effectiveGpuCount, state.runtime, false);
+        },
       })
     : isActiveKvStream
     ? 1048576
@@ -4563,7 +4628,8 @@ function calculateVramBreakdownInternal(
   const upcastWarning =
     state.mode === 'inference' ? computeUpcastWarning(model, state.quantId) : null;
   const hardwarePrecisionWarning =
-    state.mode === 'inference' ? computeHardwarePrecisionWarning(gpu, state.quantId) : null;
+    state.mode === 'inference' && !(state.runtime === 'llamacpp' && (model.gguf || state.quantId === 'mxfp4'))
+      ? computeHardwarePrecisionWarning(gpu, state.quantId) : null;
 
   const cpuFriendlyHint = skipFixes || model.gguf
     ? null
@@ -4805,7 +4871,7 @@ function calculateVramBreakdownInternal(
   const runCmd = unsupportedReason ? unavailableCommand(unsupportedReason)
     : model.sourceKind && !model.gguf ? unavailableCommand('Import a specific weight file for a launch command.')
     : concurrent && status === 'oom' ? serverMemoryFailure
-    : devicePlan?.moe && status === 'oom' ? moeMemoryFailure
+    : (devicePlan?.moe || isMoeExpertOffloadActive) && status === 'oom' ? moeMemoryFailure
     : buildRunCommand(
     state,
     model,
@@ -4976,11 +5042,12 @@ interface PreloadSetup {
   readonly kvPrecisionId: KvPrecisionId;
 }
 
-function preloadGpu(gpuId: string) {
+function preloadGpu(gpuId: string, quantId: LabQuantId) {
   const gpu = getGpuPreset(gpuId);
   // Catalog lookup can fall back to a different card for UI defaults.
   return gpu.id === gpuId && gpu.id !== 'custom' && gpu.vendor === 'nvidia' &&
     !gpu.isUnified && !gpu.isCpuOnly && !boardIssue(gpu) &&
+    (quantId !== 'nvfp4' || gpu.supportsNvfp4) &&
     getInferenceEngine('llamacpp').supportedVendors.includes(gpu.vendor) ? gpu : null;
 }
 
@@ -4989,7 +5056,7 @@ function validPreloadModel(model: ModelPreset, setup: Omit<PreloadSetup, 'gpuId'
   const engine = getInferenceEngine('llamacpp');
   const format = getLabQuantFormat(quantId);
   return !(format.id !== quantId || getKvPrecision(kvPrecisionId).id !== kvPrecisionId ||
-      formatIssue(engine, format, kvPrecisionId, model.nativeQuantId) ||
+      formatIssue(engine, format, kvPrecisionId, model, 'cuda') ||
       !Number.isSafeInteger(model.maxContext) || !Number.isSafeInteger(contextLength) ||
       contextLength < 256 || contextLength > Math.min(2_097_152, model.maxContext) ||
       (hostLayers !== 'auto' && (!Number.isInteger(hostLayers) || hostLayers < 0 || hostLayers > model.layers)) ||
@@ -5003,7 +5070,7 @@ function validPreloadModel(model: ModelPreset, setup: Omit<PreloadSetup, 'gpuId'
  * saved settings, hardware comparisons, suggested fixes or launch commands. */
 export function planPreloadCapacity(model: ModelPreset, setup: PreloadSetup, request: PreloadRequest) {
   const { gpuId, hostRamGB, usableHostGiB, hostLayers, contextLength, quantId, kvPrecisionId } = setup;
-  const gpu = preloadGpu(gpuId);
+  const gpu = preloadGpu(gpuId, quantId);
   const engine = getInferenceEngine('llamacpp');
   if (!gpu || !validPreloadModel(model, setup)) {
     return { status: 'unavailable', reason: 'unsupported-profile' } as const;
@@ -5048,10 +5115,10 @@ type SplitSetup = Omit<PreloadSetup, 'gpuId' | 'hostLayers'> & {
   readonly slots: readonly { readonly gpuId: string; readonly bandwidthGBs?: number; readonly osReserveGB?: number }[];
 };
 
-function splitDevices(slots: SplitSetup['slots'], nominal: boolean) {
+function splitDevices(slots: SplitSetup['slots'], nominal: boolean, quantId: LabQuantId) {
   const devices = [];
   for (const slot of slots) {
-    const gpu = slot && preloadGpu(slot.gpuId);
+    const gpu = slot && preloadGpu(slot.gpuId, quantId);
     if (!gpu) return null;
     const bandwidthGBs = slot.bandwidthGBs ?? gpu.bandwidthGBs;
     const osReserveGB = nominal ? (slot.osReserveGB ?? 0) : 0;
@@ -5077,7 +5144,7 @@ export function planGpuSubset(
       usableHostGiB < 0 || usableHostGiB > hostRamGB || !Number.isSafeInteger(Math.floor(usableHostGiB * GIB)) ||
       !validPreloadModel(model, { ...setup, hostLayers: 0, contextLength: contextLength ?? 256 }))
     return unsupported;
-  const devices = splitDevices(slots, true);
+  const devices = splitDevices(slots, true, quantId);
   if (!devices) return unsupported;
   const ceilingTokens = Math.min(2_097_152, model.maxContext);
   const result = searchLlamaGpuGroups({
@@ -5097,7 +5164,7 @@ export function planSplitLimit(
   const unsupported = { status: 'unavailable', reason: 'unsupported-profile' } as const;
   if (slots.length < 2 || llamaBackendIssue(slots.length) ||
       !validPreloadModel(model, { ...setup, hostLayers, contextLength: 256 })) return unsupported;
-  const devices = splitDevices(slots, request === undefined);
+  const devices = splitDevices(slots, request === undefined, quantId);
   if (!devices) return unsupported;
   const group = request === undefined ? null : resolvePreloadGroup({
     devices: devices.map(({gpu}) => ({gpuId: gpu.id, vramGiB: gpu.vramGB})),
@@ -5158,7 +5225,7 @@ export function planPreloadSplit(
   const unsupported = { status: 'unavailable', reason: 'unsupported-profile' } as const;
   if (slots.length < 2 || llamaBackendIssue(slots.length) || !placement ||
       !validPreloadModel(model, { ...setup, hostLayers: placement.hostLayers })) return unsupported;
-  const devices = splitDevices(slots, false);
+  const devices = splitDevices(slots, false, quantId);
   if (!devices) return unsupported;
   const group = resolvePreloadGroup({
     devices: devices.map(({gpu}) => ({gpuId: gpu.id, vramGiB: gpu.vramGB})),

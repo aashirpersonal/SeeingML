@@ -59,8 +59,8 @@ export const INTERACTIVE_TOOLS: readonly InteractiveTool[] = [
     slug: 'llm-vram-calculator',
     title: 'LLM VRAM Calculator, KV Cache & GPU Planner',
     shortTitle: 'LLM VRAM Calculator',
-    tagline: `Size exact VRAM, CPU RAM, KV cache cliffs, and tok/s across ${MODEL_COUNT_LABEL} 2026 models (or any Hugging Face repo), ${GPU_PRESET_COUNT} GPUs/Macs/CPUs, clusters, MoE streaming, and LoRA/QLoRA training.`,
-    description: `Interactive LLM VRAM calculator, KV cache cliff visualizer, and GPU cluster planner for ${MODEL_COUNT_LABEL} curated models plus live Hugging Face safetensors import, llama.cpp GGUF, Strata MoE streaming, vLLM/SGLang/TensorRT-LLM, and LoRA/QLoRA/Full Fine-Tuning.`,
+    tagline: `Estimate VRAM, system RAM and token speed for ${MODEL_COUNT_LABEL} models or import a supported Hugging Face model. Compare GPU setups, KV cache formats and training memory.`,
+    description: `Estimate GPU memory for inference, LoRA, QLoRA and full fine-tuning. Compare context lengths and quantization formats for ${MODEL_COUNT_LABEL} models, or load a public Hugging Face model or GGUF file.`,
     category: 'LLM Systems & Hardware',
     applicationCategory: 'DeveloperApplication',
     badge: 'Live Tool · Embeddable',
@@ -99,7 +99,7 @@ export const INTERACTIVE_TOOLS: readonly InteractiveTool[] = [
     seo: {
       title: 'LLM VRAM Calculator: KV Cache & GPU Planner | SeeingML',
       description:
-        'Free LLM VRAM & GPU calculator for 145+ models + any Hugging Face repo. Size GGUF, NVFP4, KV cache cliffs, MoE streaming, CPU RAM, clusters & QLoRA.',
+        `Free LLM VRAM calculator for ${MODEL_COUNT_LABEL} models and Hugging Face imports. Check GPU memory, GGUF quantization, KV cache, context limits and QLoRA training.`,
       keywords: [
         'llm vram calculator',
         'vram calculator',
@@ -123,7 +123,7 @@ export const INTERACTIVE_TOOLS: readonly InteractiveTool[] = [
         'Mac mini LLM cluster calculator',
       ],
       ogImage: 'https://seeingml.com/og/llm-vram-calculator.png',
-      ogImageAlt: 'LLM VRAM Calculator: live GPU memory tank, 145+ models, Hugging Face safetensors import, and KV cache cliff chart on SeeingML',
+      ogImageAlt: 'LLM VRAM Calculator with GPU memory usage and a KV cache chart for different context lengths',
     },
     faq: [
       {
@@ -144,7 +144,7 @@ export const INTERACTIVE_TOOLS: readonly InteractiveTool[] = [
       {
         question: 'How does Hugging Face Repo ID and safetensors auto-import work?',
         answer:
-          'Paste any Hugging Face model Repo ID (such as Qwen/Qwen3.5-35B-A3B), a full huggingface.co URL, or raw config.json text. The planner reads config.json alongside Hub metadata and multi-shard safetensors headers directly in your browser to detect logical parameter counts, packed FP4x2 uint8 tensors and companion scale tensors, exact per-layer byte sizes, routed MoE expert pools, hybrid SSM/SWA/MLA attention geometry, and CPU-offloadable sparse lookup tables (such as Engram, N-gram, or Gemma 4 Per-Layer Embeddings).',
+          'Paste a public Hugging Face model ID, a link to a GGUF file, or a config.json file’s contents. The calculator reads available configuration and tensor metadata in your browser. A supported GGUF file provides actual weight sizes. With configuration alone, weight sizes are estimates.',
       },
       {
         question: 'Why does the KV cache explode at long context, and how do GQA, SWA, Hybrid SSM, and MLA stop it?',
@@ -184,8 +184,8 @@ export const INTERACTIVE_TOOLS: readonly InteractiveTool[] = [
     slug: 'llm-rig-lab',
     title: 'LLM Simulation Lab: Rig Builder, Optimizer & Cost Planner',
     shortTitle: 'LLM Simulation Lab',
-    tagline: `Simulate any GPU, multi-GPU, Mac, CPU, or mixed rig across ${GPU_PRESET_COUNT} hardware presets and ${ENGINE_COUNT} engines, rank ${MODEL_COUNT_LABEL} local LLMs, and compare 24/7 VPS vs buying new hardware.`,
-    description: `Interactive local LLM hardware simulator, ${ENGINE_COUNT}-engine inference optimizer, ${MODEL_COUNT_LABEL} model catalog ranker, and 24/7 monthly VPS vs new retail hardware TCO planner across ${GPU_PRESET_COUNT} hardware presets, ${CPU_FAMILY_COUNT} everyday CPU families, and ${VPS_PROVIDER_COUNT} verified VPS providers.`,
+    tagline: `Build a GPU, Mac or CPU setup, find local models that fit, and compare estimated speeds across ${ENGINE_COUNT} inference engines. See how renting compares with buying.`,
+    description: `Build a virtual computer from ${GPU_PRESET_COUNT} hardware presets. Compare memory use, token speed and time to first token, then estimate the cost of buying hardware or renting a server.`,
     category: 'LLM Systems & Hardware',
     applicationCategory: 'DeveloperApplication',
     badge: 'Live Tool · Embeddable',
@@ -196,7 +196,7 @@ export const INTERACTIVE_TOOLS: readonly InteractiveTool[] = [
     highlights: [
       `${ENGINE_COUNT} audited inference engines (llama.cpp, Ollama, ik_llama.cpp, Strata, Basalt, MLX, ExLlamaV3, KTransformers, vLLM, SGLang, TensorRT-LLM) with 1-click CLI flags`,
       `${GPU_PRESET_COUNT} hardware presets and ${CPU_FAMILY_COUNT} everyday CPU families modeling mixed GPUs, Vulkan fallback, PCIe/OCuLink/eGPU clamping, and NUMA RAM`,
-      `Rank ${MODEL_COUNT_LABEL} audited models (or any Hugging Face repo) on your rig with Pareto-optimal Speed, Quality, and Max Context recipes plus live latency waterfalls`,
+      `Find models that fit your rig, compare context limits and estimate speed for different weight and KV cache formats`,
       `Compare 24/7 monthly costs across ${VPS_PROVIDER_COUNT} verified VPS providers (${VPS_PLAN_COUNT} plans) against ${RETAIL_BUILD_COUNT} new-retail builds with electricity and payback timelines`,
     ],
     relatedGuides: [
@@ -224,7 +224,7 @@ export const INTERACTIVE_TOOLS: readonly InteractiveTool[] = [
     seo: {
       title: 'LLM Rig Lab: Local Hardware Optimizer & Planner | SeeingML',
       description:
-        'Simulate any GPU, multi-GPU, Mac, CPU, or mixed rig. Find optimal inference settings, rank 145+ local LLMs, and compare 24/7 VPS vs buying new hardware.',
+        `Simulate a GPU, multi-GPU, Mac or CPU setup. Find local LLMs that fit, compare token speeds across ${ENGINE_COUNT} serving engines and weigh renting vs buying.`,
       keywords: [
         'llm rig lab',
         'llm simulation lab',
@@ -242,13 +242,13 @@ export const INTERACTIVE_TOOLS: readonly InteractiveTool[] = [
         'strata basalt moe streaming',
       ],
       ogImage: 'https://seeingml.com/og/llm-rig-lab.png',
-      ogImageAlt: 'LLM Simulation Lab: multi-GPU rig builder, 11-engine optimizer, 145+ local LLM ranker, and 24/7 VPS vs buy planner on SeeingML',
+      ogImageAlt: 'LLM Simulation Lab with a multi-GPU rig, serving engine comparisons and a rent or buy planner',
     },
     faq: [
       {
         question: 'What is the difference between the LLM Simulation Lab and the LLM VRAM Calculator?',
         answer:
-          'The LLM VRAM Calculator focuses on single-model memory anatomy, interactive KV cache context cliffs up to 1M tokens, and LoRA/QLoRA/ZeRO-3 training budgets. The LLM Simulation Lab starts from your exact hardware rig (single GPU, heterogeneous multi-GPU, Mac, CPU-only, or mixed-vendor PCIe/eGPU setup) to solve for the fastest inference engine and flags across 11 engines, rank all 145+ local models on your rig, and compare 24/7 monthly VPS plans against buying new hardware.',
+          'Start with the VRAM Calculator to check a specific model, context length or fine-tuning setup. Start with the Simulation Lab to see which models fit your computer, compare serving engines, test a multi-GPU build or compare the cost of renting and buying hardware.',
       },
       {
         question: 'Can I simulate mixed GPUs like an RTX 5090 paired with an RTX 3090 or an AMD card?',

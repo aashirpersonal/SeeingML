@@ -57,7 +57,7 @@ const GOLDEN_CASES: readonly GoldenCase[] = [
       ramOff: 1.0,
       kv: 2,
       rt: 0.71,
-      toks: 42.2,
+      toks: 41.9,
       maxCtx: 76032,
     },
   },
@@ -78,7 +78,7 @@ const GOLDEN_CASES: readonly GoldenCase[] = [
       ramOff: 0.31,
       kv: 1,
       rt: 0.71,
-      toks: 35.1,
+      toks: 34.4,
       maxCtx: 24832,
     },
   },
@@ -272,7 +272,7 @@ const GOLDEN_CASES: readonly GoldenCase[] = [
       gpuW: 59.47,
       kv: 1.13,
       rt: 0.69,
-      toks: null, // The native MXFP4 artifact cannot silently become Q4_K_M.
+      toks: 37.6, // llama.cpp uses the GPT-OSS MXFP4 GGUF on this CUDA device.
       maxCtx: 131072,
     },
   },

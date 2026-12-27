@@ -50,7 +50,7 @@ test('1. Homogeneous 1x RTX 4090 matches llmVramEngine.ts baseline closely', () 
     quantId: 'fp16',
     kvPrecisionId: 'fp16',
     contextLength: 16384,
-    promptTokens: 2048,
+    promptTokens: 16384, // Compare both tools at a full window.
     batchSize: 1,
     offloadMode: 'auto',
     offloadTables: false,
@@ -610,6 +610,7 @@ test('7. REAL-HARDWARE MTP CALIBRATION #1: Qwen4-35B-A3B NVFP4 on RTX 5060 Ti 16
     quantId: 'nvfp4',
     kvPrecisionId: 'q4',
     contextLength: 65536,
+    promptTokens: 2048, // Short-prompt streaming with the remaining context reserved.
     batchSize: 4,
     offloadMode: 'auto',
     offloadTables: true,
@@ -653,6 +654,7 @@ test('7. REAL-HARDWARE MTP CALIBRATION #1: Qwen4-35B-A3B NVFP4 on RTX 5060 Ti 16
       quantId: 'nvfp4',
       kvPrecisionId: 'q4',
       contextLength: 65536,
+      promptTokens: 2048, // Short-prompt streaming with the remaining context reserved.
       batchSize: 4,
       offloadMode: 'auto',
       offloadTables: true,
@@ -1371,6 +1373,7 @@ test('17. DFlash2 streaming-MoE calibration: RTX 5060 Ti 16GB + 128GB DDR4 + Qwe
     quantId: 'nvfp4',
     kvPrecisionId: 'q4',
     contextLength: 65536,
+    promptTokens: 2048, // Short-prompt streaming with the remaining context reserved.
     batchSize: 1,
     offloadMode: 'auto',
     speculativeMode: 'dflash',
@@ -1388,6 +1391,7 @@ test('17. DFlash2 streaming-MoE calibration: RTX 5060 Ti 16GB + 128GB DDR4 + Qwe
     quantId: 'nvfp4',
     kvPrecisionId: 'q4',
     contextLength: 65536,
+    promptTokens: 2048, // Short-prompt streaming with the remaining context reserved.
     batchSize: 4,
     offloadMode: 'auto',
     speculativeMode: 'dflash',

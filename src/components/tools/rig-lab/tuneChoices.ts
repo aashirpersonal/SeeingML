@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Muhammad Aashir Irshad (SeeingML). All Rights Reserved.
 // Proprietary & excluded from the MIT License. See LICENSE-TOOLS for terms.
 
-import { precisionIssue } from '@lib/inference/compatibility';
+import { formatIssue, precisionIssue } from '@lib/inference/compatibility';
 import { llamaPlanIssue } from '@lib/inference/llamaLayers';
 import { LAB_QUANT_FORMATS, getLabQuantFormat } from '@lib/utils/llmVramEngine';
 import type { RigSimulationResult, RigSpec } from '@lib/utils/rigPhysicsEngine';
@@ -40,7 +40,8 @@ export function buildTuneChoices(rig: RigSpec, base: RigSimulationResult, option
       if (format.id === 'fp32' || formats.includes(format.id)) continue;
       const issue = !engine.supportedQuantFamilies.includes(format.quantFamily)
         ? engine.shortLabel + ' does not support these weight formats.'
-        : (precisionIssue(base.usedPrecision, format.id, undefined, model.nativeQuantId) ??
+        : (formatIssue(engine, format, undefined, model, topology.backendMode) ??
+          precisionIssue(base.usedPrecision, format.id, undefined, model.nativeQuantId) ??
           'Unavailable for this checkpoint and runtime.');
       block(format.shortLabel, issue);
     }

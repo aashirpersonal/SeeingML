@@ -207,6 +207,12 @@ export const MODEL_AUDIT_OVERLAY: Readonly<Record<string, ModelAuditOverlay>> = 
     releaseYear: 2026,
     licenseTier: 'permissive',
   },
+  'qwen-2.5-32b': {
+    useCases: ['general', 'coding', 'reasoning', 'multilingual'],
+    capabilityTier: 'strong',
+    releaseYear: 2024,
+    licenseTier: 'permissive',
+  },
   'qwen-2.5-72b': {
     useCases: ['general', 'coding', 'reasoning', 'multilingual'],
     capabilityTier: 'strong',

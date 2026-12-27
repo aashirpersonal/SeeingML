@@ -104,6 +104,7 @@ function ModelPreview({ result }: { result: HfParseResult }) {
           spec.isMoE && Number(spec.activeParamsB.toFixed(2)) + 'B active',
           maxContext && formatContextLabel(maxContext) + ' context',
           quant,
+          spec.gguf?.shardCount && spec.gguf.shardCount + ' verified parts',
         ]
           .filter(Boolean)
           .join(' · ')}
@@ -341,7 +342,10 @@ export function HfImportDialog({ initial, lab = false, apply, close }: DialogPro
                       onClick={() => void load(file.url)}
                     >
                       <bdi>{file.filename}</bdi>
-                      <span>{(file.fileSize / 2 ** 30).toFixed(2)} GiB</span>
+                      <span>
+                        {file.shardCount ? file.shardCount + ' parts · ' : ''}
+                        {(file.fileSize / 2 ** 30).toFixed(2)} GiB
+                      </span>
                     </button>
                   ))}
                 </div>

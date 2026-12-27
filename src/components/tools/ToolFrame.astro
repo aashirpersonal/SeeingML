@@ -3,10 +3,11 @@ interface Props { tool: 'calc' | 'lab' }
 const lab = Astro.props.tool === 'lab';
 ---
 <div class:list={["tool-frame", {"lab-frame":lab}]}>
+  {lab && <a class="skip-link" href="#lab-reference">How the simulation works</a>}
   {!lab && <header class="tool-title">
     <div>
-      <h1>LLM VRAM Calculator</h1>
-      <p>Choose a model and hardware to check memory, speed and context limits.</p>
+      <h1>LLM VRAM Calculator<span class="max-lg:sr-only">, KV Cache &amp; GPU Planner</span></h1>
+      <p>Check how much GPU memory your model and KV cache need, then compare speed and context limits.</p>
     </div>
     <a href="/tools/llm-rig-lab/">
       Simulation Lab
@@ -18,6 +19,11 @@ const lab = Astro.props.tool === 'lab';
   <slot />
   <details class="tool-reference" id={lab ? 'lab-reference' : 'calculator-reference'}>
     <summary>{lab ? 'How the simulation works' : 'How to read the estimates'}{lab && <span>Close</span>}</summary>
+    <nav aria-label="Breadcrumb" class="mt-5 flex flex-wrap items-center gap-2 text-sm text-[var(--color-text-muted)]">
+      <a href="/">Home</a><span aria-hidden="true">/</span>
+      <a href="/tools/">Tools</a><span aria-hidden="true">/</span>
+      <span aria-current="page">{lab ? 'LLM Simulation Lab' : 'LLM VRAM Calculator'}</span>
+    </nav>
     <slot name="reference" />
   </details>
 </div>
@@ -29,6 +35,7 @@ const lab = Astro.props.tool === 'lab';
     for (let node: HTMLElement | null = target; node; node = node.parentElement) {
       if (node instanceof HTMLDetailsElement) node.open = true;
     }
+    if (target === reference) reference.querySelector('summary')?.focus();
     target.scrollIntoView();
   }
   const labGuide = document.querySelector<HTMLDetailsElement>('#lab-reference');
@@ -36,6 +43,9 @@ const lab = Astro.props.tool === 'lab';
     const stage = labGuide.parentElement?.querySelector<HTMLElement>('astro-island');
     labGuide.addEventListener('toggle', () => {
       if (stage) stage.inert = labGuide.open;
+      if (!labGuide.open && location.hash === '#lab-reference') {
+        history.replaceState(history.state, '', location.pathname + location.search);
+      }
       if (!labGuide.open) document.querySelector<HTMLButtonElement>('.ds-bar-tools [aria-label="Lab guide and tools"]')?.focus();
     });
     document.addEventListener('keydown', (event) => {

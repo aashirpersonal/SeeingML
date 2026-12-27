@@ -21,6 +21,9 @@ export function validGgufLayerTotals(file: GgufInventory, layers: number) {
       inputBytes,
       sharedBytes,
       payloadBytes,
+      file.routedExpertBytes ?? 0,
+      file.skippedDraftBytes ?? 0,
+      file.routedExpertParameters ?? 0,
       devicePadding.sharedBytes,
       devicePadding.outputBytes,
     ].every((n) => Number.isSafeInteger(n) && n >= 0) ||
@@ -37,7 +40,10 @@ export function validGgufLayerTotals(file: GgufInventory, layers: number) {
       return false;
   }
   return (
-    blockOffsets[layers] + inputBytes + sharedBytes < payloadBytes &&
+    (file.routedExpertBytes ?? 0) < blockOffsets[layers] &&
+    (file.routedExpertParameters ?? 0) < file.blockParameters &&
+    blockOffsets[layers] + inputBytes + sharedBytes <
+      payloadBytes - (file.skippedDraftBytes ?? 0) &&
     Number.isSafeInteger(
       payloadBytes + padding[layers] + devicePadding.sharedBytes + devicePadding.outputBytes,
     )
@@ -202,10 +208,18 @@ export function estimateWeights(
   // Keep raw tensor storage separate from file alignment and allocator overhead.
   // Never recover observed bytes by multiplying rounded parameters by a bpw.
   const file = model.gguf;
-  if (file && file.quantId === quant.id) {
+  if (file && (file.quantId === quant.id || (file.quantId === 'native' && isAtNativeQuant))) {
     const repeating = file.blockOffsets[model.layers];
-    const totalWeightsGB = file.payloadBytes / GIB;
-    const bpw = (8 * file.payloadBytes) / (model.totalParamsB * 1e9);
+    const loadedBytes = file.payloadBytes - (file.skippedDraftBytes ?? 0);
+    const totalWeightsGB = loadedBytes / GIB;
+    const bpw = (8 * loadedBytes) / (model.totalParamsB * 1e9);
+    const routedBytes = file.routedExpertBytes ?? 0;
+    const routedParams = file.routedExpertParameters ?? 0;
+    const activeFraction = model.numExperts ? (model.expertsPerTok ?? 0) / model.numExperts : 0;
+    const activeRoutedParams = routedParams * activeFraction;
+    const activeParams = model.activeParamsB * 1e9;
+    const activeBackboneBytes =
+      loadedBytes - routedBytes - (routedBytes && !model.tieWordEmbeddings ? file.inputBytes : 0);
     return {
       gguf: file,
       totalWeightsGB,
@@ -213,16 +227,16 @@ export function estimateWeights(
       blockBpw: (8 * repeating) / file.blockParameters,
       sparseTableGB: 0,
       transformerLayersGB: repeating / GIB,
-      nonLayerGB: (file.payloadBytes - repeating) / GIB,
-      routedExpertsGB: 0,
-      nonExpertWeightsGB: totalWeightsGB,
-      routedExpertPerLayerGB: 0,
-      activeRoutedShare: 0,
+      nonLayerGB: (loadedBytes - repeating) / GIB,
+      routedExpertsGB: routedBytes / GIB,
+      nonExpertWeightsGB: (loadedBytes - routedBytes) / GIB,
+      routedExpertPerLayerGB: routedBytes / model.layers / GIB,
+      activeRoutedShare: activeRoutedParams / activeParams,
       weightPerLayerGB: repeating / model.layers / GIB,
       effectiveBpw: bpw,
-      activeBpw: bpw,
-      nonExpertActiveBpw: bpw,
-      label: 'GGUF ' + file.quantId.toUpperCase(),
+      activeBpw: (8 * (activeBackboneBytes + routedBytes * activeFraction)) / activeParams,
+      nonExpertActiveBpw: (8 * activeBackboneBytes) / (activeParams - activeRoutedParams),
+      label: 'GGUF ' + (file.quantLabel ?? file.quantId.toUpperCase()),
     };
   }
   const {

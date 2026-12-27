@@ -1,3 +1,4 @@
+import { canonicalRedirects } from './scripts/canonical-redirects.mjs';
 import { defineConfig } from 'astro/config';
 import react from '@astrojs/react';
 import mdx from '@astrojs/mdx';
@@ -11,6 +12,7 @@ export default defineConfig({
   integrations: [
     react(),
     mdx(),
+    canonicalRedirects(),
     sitemap({
       filter: (page) => !page.includes('/embed/'),
     }),

@@ -16,7 +16,10 @@ export function boardIssue(gpu: {
 // A chosen file fixes the stored quantization. A different recipe needs
 // its own artifact, even if the two files are in the same repository.
 export function ggufIssue(
-  model: { readonly gguf?: { readonly quantId: string }; readonly maxContext: number },
+  model: {
+    readonly gguf?: { readonly quantId: string; readonly quantLabel?: string };
+    readonly maxContext: number;
+  },
   runtime: string,
   quant: string,
   batch: number,
@@ -27,13 +30,14 @@ export function ggufIssue(
   if (!inference || runtime !== 'llamacpp' || batch !== 1)
     return 'Use llama.cpp inference with one sequence for this GGUF file.';
   if (quant !== model.gguf.quantId)
-    return `This GGUF contains ${model.gguf.quantId.toUpperCase()} weights. Import another file to change quantization.`;
+    return `This GGUF contains ${model.gguf.quantLabel ?? model.gguf.quantId.toUpperCase()} weights. Import another file to change quantization.`;
   if (context > model.maxContext)
     return `This GGUF declares a maximum of ${model.maxContext} tokens. Reduce the context to use this estimate.`;
   return null;
 }
 
 interface RuntimeFormats {
+  readonly id: string;
   readonly shortLabel: string;
   readonly supportedQuantFamilies: readonly string[];
   readonly supportedKvPrecisions: readonly string[];
@@ -45,18 +49,71 @@ interface RequestedFormat {
   readonly quantFamily: string;
 }
 
+interface FormatModel {
+  readonly id: string;
+  readonly nativeQuantId?: string;
+  readonly gguf?: {
+    readonly quantId: string;
+    readonly architecture?: string;
+    readonly mixedMxfp4Experts?: 'routed' | 'shared';
+  };
+}
+
+// FP4 kernels do not turn arbitrary safetensors into a supported GGUF.
+// https://github.com/ggml-org/llama.cpp/discussions/15095
+// https://github.com/ggml-org/llama.cpp/releases/tag/b8967
+function llamaWeightIssue(model: FormatModel, id: string, backend?: string): string | null {
+  const file = model.gguf;
+  if (id === 'native' && file?.quantId !== 'native')
+    return 'llama.cpp needs a GGUF file for these mixed precision weights.';
+  // llama.cpp dispatches GGML_TYPE_MXFP4 by projection. A Qwen file
+  // must pass the mixed expert inventory check before using that path.
+  const routedMx = file?.architecture === 'qwen35moe' && file.mixedMxfp4Experts === 'routed';
+  const sharedMx = file?.architecture === 'qwen3next' && file.mixedMxfp4Experts === 'shared';
+  if (file?.mixedMxfp4Experts) {
+    if (file.quantId !== id || !((routedMx && id === 'mxfp4') || (sharedMx && id === 'q3_k_m')))
+      return 'Choose the verified weight format for this mixed MXFP4 GGUF.';
+    // Calculator passes vendor names for non-CUDA devices. The Lab passes backend IDs.
+    if (
+      backend &&
+      !['cpu', 'cuda', 'rocm', 'amd', 'metal', 'apple', 'sycl', 'intel', 'vulkan'].includes(backend)
+    )
+      return 'This backend has no verified estimate for mixed MXFP4 experts.';
+  }
+  if (id === 'mxfp4') {
+    const verified = file
+      ? file.quantId === id && (file.architecture === 'gpt-oss' || routedMx)
+      : model.nativeQuantId === id && (model.id === 'gpt-oss-20b' || model.id === 'gpt-oss-120b');
+    if (!verified) return 'Choose a GPT-OSS GGUF or a verified Qwen MoE GGUF with MXFP4 experts.';
+  }
+  if (id === 'nvfp4') {
+    const verified = file
+      ? file.quantId === id && file.architecture === 'qwen35'
+      : model.id === 'qwen-3.6-27b';
+    if (!verified) return 'The llama.cpp NVFP4 estimate requires a compatible Qwen GGUF.';
+    if (backend && backend !== 'cuda')
+      return 'The llama.cpp NVFP4 estimate requires CUDA on a Blackwell GPU.';
+  }
+  return null;
+}
+
 /** A memory estimate can be computed for a format the runtime cannot launch.
  * Validate against the same capability data for manual and optimized recipes. */
 export function formatIssue(
   engine: RuntimeFormats,
   format: RequestedFormat,
   kv: string | undefined,
-  nativeId?: string,
+  model: FormatModel,
+  backend?: string,
 ): string | null {
+  if (engine.id === 'llamacpp') {
+    const issue = llamaWeightIssue(model, format.id, backend);
+    if (issue) return issue;
+  }
   const supported = engine.supportedQuantFamilies;
   const acceptsWeights =
     format.id === 'native'
-      ? nativeId === 'native' && supported.includes(format.quantFamily)
+      ? model.nativeQuantId === 'native' && supported.includes(format.quantFamily)
       : supported.includes(format.quantFamily);
   if (!acceptsWeights) {
     return `${engine.shortLabel} has no supported launch configuration for ${format.shortLabel} weights on this model.`;
@@ -111,7 +168,10 @@ export function precisionIssue(
   weights: string,
   kv?: string,
   native?: string,
+  allLayersOnCpu = false,
 ) {
+  if (weights === 'nvfp4' && allLayersOnCpu)
+    return 'NVFP4 needs GPU layers. Keep layers on a Blackwell GPU or choose another weight format.';
   if (weights === 'nvfp4' && !devices.supportsNvfp4)
     return 'NVFP4 needs native support on every participating GPU. Choose another weight format.';
   if ((weights === 'fp8' || kv === 'fp8') && !devices.supportsFp8)

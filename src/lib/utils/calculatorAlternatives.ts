@@ -73,7 +73,13 @@ export function compareCalculatorFormats(
   } else if (weights) {
     const other = QUANT_FORMATS.filter((q) => !choices.quantIds.includes(q.id));
     const excluded = other.filter((q) =>
-      formatIssue(engine, getLabQuantFormat(q.id), undefined, model.nativeQuantId),
+      formatIssue(
+        engine,
+        getLabQuantFormat(q.id),
+        undefined,
+        model,
+        gpu.vendor === 'nvidia' ? 'cuda' : gpu.vendor,
+      ),
     );
     if (excluded.length)
       unavailable.push(
@@ -82,8 +88,13 @@ export function compareCalculatorFormats(
     for (const q of other) {
       if (!excluded.includes(q))
         unavailable.push(
-          precisionIssue(gpu, q.id, undefined, model.nativeQuantId) ??
-            `${q.shortLabel} weights are unverified on this device.`,
+          precisionIssue(
+            gpu,
+            q.id,
+            undefined,
+            model.nativeQuantId,
+            engine.id === 'llamacpp' && state.offloadLayers >= model.layers,
+          ) ?? `${q.shortLabel} weights are unverified on this device.`,
         );
     }
   } else {

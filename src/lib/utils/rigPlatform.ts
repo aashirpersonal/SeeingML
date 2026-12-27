@@ -13,10 +13,21 @@ export function platformDeviceIssue(os: RigSpec['osEnv'], gpu: GpuPreset): strin
   if (gpu.isAppleSilicon && os !== 'macos_metal') {
     return 'This Mac uses Metal. Choose macOS to simulate it.';
   }
+  if (gpu.id === 'mi60-32' && os === 'windows_wddm') {
+    return 'Choose Linux for the AMD Instinct MI60 simulation.';
+  }
   if (gpu.id === 'dgx-spark-128' && os === 'windows_wddm') {
     return 'Choose Linux for the DGX Spark simulation.';
   }
   return null;
+}
+
+// Build-specific benchmark profiles have single-device evidence only.
+export function supportsArcBuild(rig: RigSpec): boolean {
+  const [card] = rig.gpus;
+  return rig.osEnv !== 'macos_metal' && rig.gpus.length === 1 &&
+    !card.customBandwidthGBs &&
+    ['arc-b580-12', 'arc-pro-b60-24', 'arc-pro-b70-32'].includes(card.gpuId);
 }
 
 export function rigPlatformIssue(rig: RigSpec): string | null {

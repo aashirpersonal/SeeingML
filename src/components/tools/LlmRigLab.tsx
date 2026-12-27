@@ -37,7 +37,7 @@ import './tool-workspace.css';
 import './rig-lab/lab-selection.css';
 import { contextOptions, userOptions, memoryMargin, simulateTunedRun } from './rig-lab/tuneFormats';
 import { manualRuntime, fasterAlternative, restoreManualConfig } from '@lib/utils/rigSelection';
-import { rigPlatformIssue } from '@lib/utils/rigPlatform';
+import { rigPlatformIssue, supportsArcBuild } from '@lib/utils/rigPlatform';
 import {
   Component,
   cloneElement,
@@ -65,8 +65,12 @@ import {
   type LabQuantId,
   type ModelPreset,
 } from '@lib/utils/llmVramEngine';
+import { importFormatNote } from './rig-lab/LabImportButton';
 import {
   classifyRigPlacement,
+  llamaBackendChoice,
+  supportsCpuExperts,
+  supportsLegacySycl,
   resolveRigTopology,
   type RigRunConfig,
   type RigSimulationResult,
@@ -433,6 +437,11 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
   }, [setupComplete]);
 
   const topology = useMemo(() => resolveRigTopology(rig), [rig]);
+  // An expert count belongs to the selected model, not to every model in the catalog.
+  const catalogRig = useMemo(() => rig.cpuExpertLayers === undefined
+    ? rig : { ...rig, cpuExpertLayers: undefined }, [rig]);
+  const catalogTopology = useMemo(() => catalogRig === rig ? topology : resolveRigTopology(catalogRig),
+    [catalogRig, rig, topology]);
   const resolvedModel = useMemo(
     () => resolveModel(selectedModelId, customModel),
     [selectedModelId, customModel],
@@ -645,7 +654,18 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
           return;
         }
       }
-      setSetupNotice('');
+      if (nextRig.cpuExpertLayers !== undefined && !supportsCpuExperts(nextRig)) {
+        nextRig = { ...nextRig, cpuExpertLayers: undefined };
+      }
+      const clearBuild = nextRig.arcBuild !== undefined && !supportsArcBuild(nextRig);
+      if (clearBuild) nextRig = { ...nextRig, arcBuild: undefined };
+      if (nextRig.llamaBackend && (!llamaBackendChoice(nextRig) ||
+          (nextRig.llamaBackend === 'sycl_legacy' && !supportsLegacySycl(nextRig)))) {
+        nextRig = { ...nextRig, llamaBackend: undefined };
+        setSetupNotice('This setup uses its default GPU backend. The previous backend override was cleared.');
+      } else {
+        setSetupNotice(clearBuild ? 'The Arc build setting was cleared for this hardware.' : '');
+      }
 
       setRig(nextRig.label ? { ...nextRig, label: undefined } : nextRig);
       setActivePresetId(null);
@@ -718,6 +738,7 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
     if (!found) return;
 
     setSelectedModelId(found.id);
+    setRig(prev => prev.cpuExpertLayers === undefined ? prev : { ...prev, cpuExpertLayers: undefined });
     setModelChosen(true);
     setSetupNotice('');
 
@@ -740,6 +761,7 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
       dispatchImport({ kind: 'add', spec, detectedNotes });
       setCustomModel(spec);
       setSelectedModelId('custom');
+      setRig(prev => prev.cpuExpertLayers === undefined ? prev : { ...prev, cpuExpertLayers: undefined });
       setModelChosen(true);
       setPreviewCommand(false);
       setSelectedCandidateKey(null);
@@ -1059,6 +1081,7 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
     blockedPlacement ??
     platformIssue ??
     activeSim?.unsupportedReason ??
+    solveResult?.cannotFitDiagnostic?.unsupportedReason ??
     (activeSim?.status === 'oom'
       ? activeSim.effectiveQuantLabel + ' · ' + memoryMargin(activeSim)
       : null) ??
@@ -1232,6 +1255,7 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
     switchView('optimize');
   }
   function deselect() {
+    setRig(prev => prev.cpuExpertLayers === undefined ? prev : { ...prev, cpuExpertLayers: undefined });
     setModelChosen(false);
     setSelectedModelId(DEFAULT_MODEL_ID);
     setSelectedCandidateKey(null);
@@ -1388,9 +1412,12 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
       ? 'Check context'
       : fits
         ? activePlacement?.badgeLabel
-        : platformIssue
-          ? 'Unsupported'
-          : 'Doesn’t fit';
+        : blockedPlacement
+          ? 'Check placement'
+          : platformIssue || activeSim?.unsupportedReason || activeSim?.engineCompatible === false ||
+              solveResult?.cannotFitDiagnostic?.unsupportedReason
+            ? 'Unsupported'
+            : 'Doesn’t fit';
   const conflict = workloadConflict && (
     <div className="ds-stack ds-warning" role="status">
       <strong>Check the workload for {resolvedModel.shortName}</strong>
@@ -1428,7 +1455,12 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
           onSelectEditorTarget={(next) => setEditorTarget(next)}
           rig={rig}
           topology={topology}
-          onChangeRig={handleChangeRig}
+          onChangeRig={(next) => {
+            if (next.llamaBackend !== rig.llamaBackend || next.arcBuild !== rig.arcBuild ||
+                next.cpuExpertLayers !== rig.cpuExpertLayers)
+              keepCurrentEngine();
+            handleChangeRig(next);
+          }}
           matchedCpuChipLabel={matchedCpuChipLabel}
           onChangeMatchedCpuChipLabel={setMatchedCpuChipLabel}
           model={resolvedModel}
@@ -1537,8 +1569,14 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
                     <bdi>{resolvedModel.basalt.filename}</bdi> ·{' '}
                   </>
                 )}
-                {gguf ? 'GGUF · ' + gguf.filename + ' · ' : ''}Imported models stay local. Sharing
-                is off.
+                {gguf && (
+                  <>
+                    GGUF{gguf.shardCount ? ' · ' + gguf.shardCount + ' parts' : ''} ·{' '}
+                    <bdi>{gguf.filename}</bdi> ·{' '}
+                  </>
+                )}
+                {!gguf && !resolvedModel.basalt && activeSim && <>{importFormatNote(activeSim)} </>}
+                Imported models stay local. Sharing is off.
               </p>
             )}
             <div className="ds-actions">
@@ -1644,7 +1682,7 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
               Seeing<span>ML</span>
             </span>
           </a>
-          <h1>Simulation Lab</h1>
+          <h1>LLM Simulation Lab<span className="sr-only">: Rig Builder, Optimizer &amp; Cost Planner</span></h1>
         </div>
         <nav role="tablist" aria-label="LLM Simulation Lab Views" className="ds-modes">
           {LAB_MODES.map((m, idx) => (
@@ -1982,8 +2020,8 @@ export function LlmRigLab({ embedMode = false }: LlmRigLabProps) {
                   <Mode2CatalogRankerView
                     imports={imports}
                     onImportChange={dispatchImport}
-                    rig={rig}
-                    topology={topology}
+                    rig={catalogRig}
+                    topology={catalogTopology}
                     targetContext={targetContext}
                     promptTokens={promptTokens}
                     batchSize={batchSize}

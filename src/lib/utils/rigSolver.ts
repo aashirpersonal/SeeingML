@@ -108,6 +108,7 @@ export interface OptimalRecipe {
 }
 
 export interface CannotFitDiagnostic {
+  readonly unsupportedReason?: string;
   readonly blockedTier?: BlockedTier;
   readonly headline: string;
   readonly explanation: string;
@@ -440,9 +441,9 @@ function isEngineQuantAllowed(
   if (isQwenBasalt(model, engine.id) && quantId !== 'nvfp4') return false;
   if (quantId === 'fp32' || modelIssue(engine.id, model.isMoE)) return false;
   const format = getLabQuantFormat(quantId);
-  if (purpose === 'search' && engine.manualOnlyQuantFamilies?.includes(format.quantFamily)) return false;
+  if (!model.gguf && purpose === 'search' && engine.manualOnlyQuantFamilies?.includes(format.quantFamily)) return false;
 
-  if (formatIssue(engine, format, undefined, model.nativeQuantId)) return false;
+  if (formatIssue(engine, format, undefined, model)) return false;
 
   // Avoid recommending upcasts strictly above native precision when native is already FP8/FP4
   const nativeId = getModelNativeQuantId(model);
@@ -471,7 +472,6 @@ function getCandidateQuantsForEngine(
   anySlotSupportsMxfp4: boolean,
   purpose: 'manual' | 'search' = 'search',
 ): LabQuantId[] {
-  if (model.gguf) return engine.id === 'llamacpp' ? [model.gguf.quantId] : [];
   const result: LabQuantId[] = [];
   const seen = new Set<LabQuantId>();
   const add = (q: LabQuantId) => {
@@ -482,6 +482,10 @@ function getCandidateQuantsForEngine(
     }
   };
 
+  if (model.gguf) {
+    if (engine.id === 'llamacpp') add(model.gguf.quantId);
+    return result;
+  }
   if (model.nativeQuantId === 'native') {
     add('native');
   }
@@ -516,7 +520,8 @@ export function getAllowedQuantsForEngineOnRig(
   model: ModelPreset,
 ): readonly LabQuantId[] {
   const anyFp8 = topology.activeGpuSlots.some((s) => s.gpu.supportsFp8);
-  const anyNvfp4 = topology.activeGpuSlots.some((s) => s.gpu.supportsNvfp4);
+  const anyNvfp4 = (engine.id !== 'llamacpp' || topology.backendMode === 'cuda') &&
+    topology.activeGpuSlots.some((s) => s.gpu.supportsNvfp4);
   const anyMxfp4 = topology.activeGpuSlots.some((s) => s.gpu.supportsMxfp4);
   return getCandidateQuantsForEngine(engine, model, anyFp8, anyNvfp4, anyMxfp4, 'manual');
 }
@@ -716,7 +721,9 @@ function getStreamingMethodLabel(sim: RigSimulationResult): string | null {
   if (sim.resolvedOffloadMode === 'moe_cpu_offload') {
     if (sim.engine.id === 'ktransformers') return 'KTransformers AMX/AVX-512 MoE offload';
     if (sim.engine.id === 'ik_llamacpp') return 'ik_llama.cpp -ot MoE CPU offload';
-    return 'llama.cpp --n-cpu-moe offload';
+    if (sim.topology.rig.cpuExpertLayers === 'gate') return 'llama.cpp expert gates on CPU';
+    return sim.moeOffloadLayersUsed >= sim.model.layers
+      ? 'llama.cpp --cpu-moe offload' : 'llama.cpp --n-cpu-moe offload';
   }
   if (sim.resolvedOffloadMode === 'layer_offload') {
     return `${sim.engine.shortLabel} hybrid CPU+GPU layer offload`;
@@ -872,6 +879,7 @@ function buildCannotFitDiagnostic(
     });
     const ramShort = probe.requiredHostRamGB > topology.usableHostRamGB;
     return {
+      ...(probe.unsupportedReason && { unsupportedReason: probe.unsupportedReason }),
       headline: 'No matching setup for this Basalt file.',
       explanation: probe.unsupportedReason ?? (ramShort
         ? 'The full routed expert pool and streamed cache must fit in system RAM.'
@@ -896,7 +904,7 @@ function buildCannotFitDiagnostic(
       speculativeMode: 'off',
     });
     const unsupported = probe.unsupportedReason;
-    const storage = `${model.gguf.quantId.toUpperCase()} weights occupy ${round2(model.gguf.payloadBytes / GIB)} GiB before device overhead.`;
+    const storage = `${model.gguf.quantLabel ?? model.gguf.quantId.toUpperCase()} weights occupy ${round2((model.gguf.payloadBytes - (model.gguf.skippedDraftBytes ?? 0)) / GIB)} GiB before device overhead.`;
     const hostShort = probe.hostMemory?.status === 'oom';
     const capacity = hostShort
       ? 'usable host RAM'
@@ -908,6 +916,7 @@ function buildCannotFitDiagnostic(
         ? `The tested placement with ${probe.config.kvPrecisionId.toUpperCase()} KV exceeds ${capacity}.`
         : 'No tested placement met the current solver requirements.';
     return {
+      ...(unsupported && { unsupportedReason: unsupported }),
       headline: unsupported
         ? 'This GGUF setup is unsupported.'
         : 'No recommended setup for this GGUF file.',
@@ -1128,7 +1137,10 @@ export function solveOptimalRecipes(
       }
 
       // Offload modes to sweep for this (engine, quant)
-      const offloadModes: OffloadMode[] = [initialOffloadMode(topology, model)];
+      const offloadModes: OffloadMode[] = [
+        engine.id === 'llamacpp' && topology.rig.cpuExpertLayers !== undefined && model.isMoE
+          ? 'moe_cpu_offload' : initialOffloadMode(topology, model),
+      ];
 
       // For llama.cpp on MoE rigs overflowing VRAM, also explore static --n-cpu-moe alongside dynamic ClassLRU
       if (
@@ -1136,6 +1148,7 @@ export function solveOptimalRecipes(
         model.isMoE &&
         !topology.isCpuOnlyRig &&
         !topology.isUnifiedRig &&
+        topology.rig.cpuExpertLayers === undefined &&
         buckets.totalWeightsGB > totalVramCap * 0.92 &&
         buckets.routedExpertsGB <= topology.usableHostRamGB
       ) {
@@ -1615,7 +1628,9 @@ function formatFittingRuntimeReason(
     return `Dynamic hot-expert VRAM cache + ${Math.round(rig.hostRamGB)} GB RAM streaming`;
   }
   if (sim.resolvedOffloadMode === 'moe_cpu_offload') {
-    return `Pins attention in VRAM + offloads MoE experts to ${Math.round(rig.hostRamGB)} GB RAM`;
+    const work = sim.engine.id === 'llamacpp' && rig.cpuExpertLayers === 'gate'
+      ? 'Expert gates on CPU' : 'CPU experts in ' + sim.moeOffloadLayersUsed + '/' + model.layers + ' layers';
+    return work + ' · ' + round1(sim.requiredHostRamGB) + ' GiB RAM';
   }
   if (sim.resolvedOffloadMode === 'layer_offload') {
     return `Hybrid offload: ${sim.offloadLayersUsed}/${model.layers} layers in ${Math.round(rig.hostRamGB)} GB RAM${wrapperNote}`;
@@ -1779,13 +1794,17 @@ function evaluateSingleEngineCandidates(
       }
     }
 
-    const offloadModes: OffloadMode[] = [initialOffloadMode(topology, model)];
+    const offloadModes: OffloadMode[] = [
+      engine.id === 'llamacpp' && topology.rig.cpuExpertLayers !== undefined && model.isMoE
+        ? 'moe_cpu_offload' : initialOffloadMode(topology, model),
+    ];
 
     if (
       engine.id === 'llamacpp' &&
       model.isMoE &&
       !topology.isCpuOnlyRig &&
       !topology.isUnifiedRig &&
+      topology.rig.cpuExpertLayers === undefined &&
       buckets.totalWeightsGB > totalVramCap * 0.92 &&
       buckets.routedExpertsGB <= topology.usableHostRamGB
     ) {
@@ -2536,7 +2555,7 @@ export function rankModelsForRig(
 
     // Quick O(1) lower-bound footprint prune before any full simulation
     const minWeightsEstGB = model.gguf
-      ? model.gguf.payloadBytes / GIB
+      ? (model.gguf.payloadBytes - (model.gguf.skippedDraftBytes ?? 0)) / GIB
       : (model.totalParamsB * 2.9) / 8.59; // ~IQ2_S lower bound in GiB
     const tableGB = model.offloadableTableGB ?? (model.sparseTableParamsB ?? model.pleParamsB ?? 0) * 0.5;
     const maxReachableMemoryGB = topology.isCpuOnlyRig

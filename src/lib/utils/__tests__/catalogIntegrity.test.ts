@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { RETAIL_HARDWARE_BUILDS, VPS_CATALOG, VPS_PROVIDERS } from '../../data/vpsCatalog';
+import { platformDeviceIssue } from '../rigPlatform';
 import { RIG_ARCHETYPE_PRESETS } from '../rigSolver';
 import {
   CLUSTER_INTERCONNECTS,
@@ -156,6 +157,17 @@ test('default CPU memory bandwidth cannot exceed its configured channels and soc
     const bw = computeEffectiveSystemRamBwGBs({ family });
     assert.ok(bw > 0 && bw <= peak, `${family.id} effective ${bw} GB/s exceeds peak ${peak} GB/s`);
   }
+});
+
+test('Instinct MI60 has its own 32 GB Vega 20 profile and Linux platform requirement', () => {
+  const card = entry(GPU_PRESETS, 'mi60-32', 'Instinct');
+  assert.equal(card.vramGB, 32);
+  assert.equal(card.bandwidthGBs, 1024);
+  assert.equal(card.fp16Tflops, 29.5);
+  assert.equal(card.computeCapability, 'gfx906');
+  assert.equal(platformDeviceIssue('linux_desktop', card), null);
+  assert.equal(platformDeviceIssue('linux_headless', card), null);
+  assert.match(platformDeviceIssue('windows_wddm', card) ?? '', /Linux/);
 });
 
 test('capacity policies, cluster links and counts obey hardware limits', () => {

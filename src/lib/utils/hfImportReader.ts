@@ -6,17 +6,20 @@
 // shorter stall timer, but cannot extend the end-to-end deadline.
 export async function withDeadline<T>(
   totalMs: number,
-  task: (signal: AbortSignal, progress: () => void) => Promise<T>,
+  task: (signal: AbortSignal, progress: (largeDirectory?: boolean) => void) => Promise<T>,
   stallMs = totalMs,
   external?: AbortSignal,
+  ordinaryMs = totalMs,
 ): Promise<T> {
   const controller = new AbortController();
   const abort = () => controller.abort();
   external?.throwIfAborted();
   external?.addEventListener('abort', abort, { once: true });
   const deadline = setTimeout(abort, totalMs);
+  const ordinary = ordinaryMs < totalMs ? setTimeout(abort, ordinaryMs) : undefined;
   let stall: ReturnType<typeof setTimeout> | undefined;
-  const progress = () => {
+  const progress = (largeDirectory = false) => {
+    if (largeDirectory) clearTimeout(ordinary);
     if (stallMs >= totalMs || controller.signal.aborted) return;
     clearTimeout(stall);
     stall = setTimeout(abort, stallMs);
@@ -32,6 +35,7 @@ export async function withDeadline<T>(
   } finally {
     clearTimeout(stall);
     external?.removeEventListener('abort', abort);
+    clearTimeout(ordinary);
     clearTimeout(deadline);
     abort(); // Also stop sibling reads if a shard failed.
   }

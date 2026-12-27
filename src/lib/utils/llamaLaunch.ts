@@ -24,13 +24,15 @@ export function llamaCacheFlags(precision: KvPrecisionId, fixed: boolean) {
 }
 
 // A base repository and a quantization tag do not identify a GGUF artifact.
-export function fixedLlamaModel(modelId: string, quantTag: string, filename?: string) {
+export function fixedLlamaModel(modelId: string, quantTag: string, filename?: string, shardCount = 1) {
   if (filename) {
     // The file path is untrusted Hub data. Use a neutral path if the name
     // contains shell metacharacters, even inside a quoted argument.
     const local = /^[a-zA-Z0-9 @._+/-]+$/.test(filename) ? filename : 'model.gguf';
     return {
-      note: '# Replace the path with the selected local GGUF file.\n',
+      note: shardCount > 1
+        ? '# Point to the first GGUF shard and place all parts in the same directory.\n'
+        : '# Replace the path with the selected local GGUF file.\n',
       target: `-m "path/to/${local}"`,
       flags: '',
     };
@@ -53,6 +55,7 @@ export function llamaModelArgs(
   spec: { readonly effectiveMode: 'off' | 'mtp' | 'dflash'; readonly draftTokens: number },
 ) {
   if (spec.effectiveMode === 'off') {
+    if (quantTag === 'NVFP4' || quantTag === 'MXFP4') return fixedLlamaModel(modelId, quantTag);
     return { note: '', target: `-hf ${repo}:${quantTag}`, flags: '' };
   }
 

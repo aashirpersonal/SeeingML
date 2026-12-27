@@ -4343,6 +4343,33 @@ export const GPU_PRESETS: readonly GpuPreset[] = [
     extraNote: 'Legacy Vega 20 32 GB HBM2 server card (1024 GB/s, $250-$700 used; dropped by official ROCm, runs via community ROCm preview or Vulkan)',
   },
   {
+    // https://www.amd.com/en/support/downloads/drivers.html/accelerators/instinct/instinct-mi-series/instinct-mi60.html
+    // https://rocm.docs.amd.com/projects/llvm-project/en/latest/LLVM/llvm/html/AMDGPUUsage.html
+    id: 'mi60-32',
+    name: 'AMD Radeon Instinct MI60 (32 GB)',
+    shortName: 'MI60 (32 GB)',
+    vramGB: 32,
+    bandwidthGBs: 1024, // 4096-bit HBM2 at 1 GHz DDR
+    category: 'Data Center',
+    vendor: 'amd',
+    arch: 'vega',
+    computeCapability: 'gfx906',
+    fp16Tflops: 29.5,
+    tdpWatts: 300,
+    // Observed board idle via rocm-smi, https://www.reddit.com/r/LocalLLaMA/comments/1g37nad/
+    idleWatts: 20,
+    pcieGen: 4,
+    pcieMaxLanes: 16,
+    supportsBf16: false,
+    supportsFp8: false,
+    supportsNvfp4: false,
+    supportsMxfp4: false,
+    supportsNvlink: false,
+    formFactor: 'datacenter',
+    isNewRetailAvailable: false,
+    extraNote: 'Legacy Vega 20 with 32 GB HBM2. Use Linux and a build with gfx906 support.',
+  },
+  {
     id: 'mi300x-192',
     name: 'AMD MI300X (192 GB)',
     shortName: 'MI300X (192 GB)',

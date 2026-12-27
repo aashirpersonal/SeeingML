@@ -2159,14 +2159,16 @@ export async function fetchHuggingFaceConfig(
   if (!checked.ok) {
     throw new Error(checked.error);
   }
-  // Ordinary imports get 12 seconds. Only verified GGUF progress can
-  // use the remaining time, up to 24 seconds including source resolution.
+  // Ordinary GGUF imports have 24 seconds including source resolution.
+  // Only large tokenizer directories or pinned splits may use the full
+  // minute. Every request still has a 12-second stall timeout.
   return withDeadline(
-    24_000,
+    60_000,
     (signal, beginRange) =>
       loadConfig(checked.repoId, repoInput, signal, beginRange, options.onProgress),
     12_000,
     options.signal,
+    24_000,
   );
 }
 
@@ -2174,7 +2176,7 @@ async function loadConfig(
   repoId: string,
   input: string,
   signal: AbortSignal,
-  beginRange: () => void,
+  beginRange: (largeDirectory: boolean) => void,
   report: (progress: HfImportProgress) => void = () => {},
 ): Promise<HfParseResult> {
   report({ stage: 'repository' });
@@ -2246,9 +2248,12 @@ async function loadConfig(
       siblings,
       selection?.filename,
       signal,
-      () => {
-        beginRange();
-        report({ stage: 'metadata', detail: 'GGUF header' });
+      (part, count, largeDirectory) => {
+        beginRange(largeDirectory);
+        report({
+          stage: 'metadata',
+          detail: count > 1 ? `GGUF shard ${part} of ${count}` : 'GGUF header',
+        });
       },
       (bytes) =>
         report({ stage: 'metadata', detail: Math.ceil(bytes / 1024) + ' KiB of header read' }),
@@ -2258,15 +2263,24 @@ async function loadConfig(
     });
     report({ stage: 'analysis' });
     const spec = modelFromGguf(repoId, revision, file);
-    const { filename, quantId, tensorCount } = spec.gguf;
+    const { filename, quantId, tensorCount, shardCount } = spec.gguf;
+    const estimateNotice = (spec.gguf.skippedDraftBytes ?? 0) > 0
+      ? 'Base model only. Speculation is off, so the bundled MTP draft layer is excluded.'
+      : spec.gguf.architecture === 'glm4'
+        ? 'Text inference only. Image input and the vision projector are excluded.'
+        : undefined;
     return {
+      ...(estimateNotice && { estimateNotice }),
       spec: { ...spec, sourceKind: 'gguf', hfRevision: revision },
       detectedQuantId: quantId,
       detectedLabQuantId: quantId,
       maxContext: spec.maxContext,
       detectedNotes: [
         `GGUF ${filename} at ${revision.slice(0, 8)}`,
-        `${tensorCount} stored tensors`,
+        shardCount && shardCount > 1
+          ? `${tensorCount} stored tensors across ${shardCount} verified shard directories`
+          : `${tensorCount} stored tensors`,
+        ...(estimateNotice ? [estimateNotice] : []),
         'Workspace and device overhead remain estimates.',
       ],
     };
@@ -2349,6 +2363,22 @@ async function loadConfig(
       .filter((p): p is string => typeof p === 'string');
     throw new Error(missingArchitecture(paths) + hint);
   }
+  // GGUF publishers often include the upstream config.json. Show their
+  // pinned files for repository links but honor explicit config links and
+  // the usual architecture import for mixed checkpoint repositories.
+  if (
+    response.data &&
+    /[-_.]gguf$/i.test(repoId) &&
+    (!selection || /\/tree\//i.test(input.split(/[?#]/, 1)[0])) &&
+    siblings.some((s) => s.rfilename === 'config.json') &&
+    siblings.some((s) => typeof s.rfilename === 'string' && /\.gguf$/i.test(s.rfilename)) &&
+    !siblings.some(
+      (s) =>
+        typeof s.rfilename === 'string' &&
+        /\.(?:safetensors|bin|pth|pt|basalt)$/i.test(s.rfilename),
+    )
+  )
+    return importGguf();
   if (!response.data) {
     throw new Error(
       `Hugging Face returned HTTP ${response.status} for "${repoId}". Paste config.json below.`,

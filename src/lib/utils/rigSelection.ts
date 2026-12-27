@@ -44,13 +44,18 @@ function savedConfig(key: string, contextLength: number): RigRunConfig | undefin
 // Legacy links without placement flags keep the existing solver lookup path.
 export function restoreManualConfig(setup: LabSetup): RigRunConfig | null {
   const { selectedCandidateKey, candidatePlacement, targetContext } = setup;
-  if (!selectedCandidateKey || !candidatePlacement) return null;
+  if (!selectedCandidateKey) return null;
   const config = savedConfig(selectedCandidateKey, targetContext);
   if (!config) return null;
+  // The key records the resolved placement. Clearing a separate expert pin
+  // should release that placement, including after a shared-link replay.
+  const pinned = config.engineId === 'llamacpp' && setup.rig.cpuExpertLayers !== undefined;
+  if (!candidatePlacement && !pinned) return null;
   return {
     ...config,
-    offloadTables: candidatePlacement.offloadTables,
-    kvStreaming: candidatePlacement.kvStreaming,
+    offloadMode: pinned ? 'auto' : config.offloadMode,
+    offloadTables: candidatePlacement?.offloadTables,
+    kvStreaming: candidatePlacement?.kvStreaming,
     promptTokens: Math.min(setup.promptTokens, targetContext),
     batchSize: setup.batchSize,
     speculativeWorkload: setup.speculativeWorkload,

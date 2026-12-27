@@ -133,6 +133,10 @@
   border-radius: 7px;
   padding: 6px;
 }
+.rt-build-error {
+  color: var(--rt-danger);
+  font-size: 0.76rem;
+}
 .rt-tune .rt-rate input {
   width: 6rem;
 }

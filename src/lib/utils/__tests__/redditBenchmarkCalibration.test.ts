@@ -157,11 +157,14 @@ test('Reddit calibration: Apple Silicon MLX vs llama.cpp Metal gap (#19, #20, #2
     osEnv: 'macos_metal',
     gpus: [{ gpuId: 'm4-max-64', linkType: 'unified_soc' }],
   };
+  // Compare the two backends on the same Lab default prompt. The 16K
+  // window is the reservation, and the source does not report occupancy.
   const r19Llama = simulateRigRun(rigM4, getModel('qwen-3.6-35b-a3b'), {
     engineId: 'llamacpp',
     quantId: 'q4_k_m',
     kvPrecisionId: 'fp16',
     contextLength: 16384,
+    promptTokens: 2048,
     speculativeMode: 'off',
   });
   const r19Mlx = simulateRigRun(rigM4, getModel('qwen-3.6-35b-a3b'), {
@@ -169,6 +172,7 @@ test('Reddit calibration: Apple Silicon MLX vs llama.cpp Metal gap (#19, #20, #2
     quantId: 'mlx_4bit',
     kvPrecisionId: 'fp16',
     contextLength: 16384,
+    promptTokens: 2048,
     speculativeMode: 'off',
   });
   assert.ok(r19Llama.estimatedTokPerSec >= 42 && r19Llama.estimatedTokPerSec <= 60, `#19a llama.cpp expected 42-60, got ${r19Llama.estimatedTokPerSec}`);

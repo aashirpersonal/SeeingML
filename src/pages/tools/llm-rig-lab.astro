@@ -145,7 +145,12 @@ const LINK_TIERS = [
   <ToolFrame tool="lab">
     <LlmRigLab client:load />
     <div slot="reference">
-    <p class="mt-6 text-sm text-[var(--color-text-muted)]">{GPU_COUNT} hardware presets · {CPU_FAMILY_COUNT} CPU families · {ENGINE_COUNT} runtimes</p>
+    <p class="mt-4 text-sm leading-relaxed text-[var(--color-text-muted)]">
+      Use the rig builder to compare hardware and serving engines, or open the cost planner to compare renting and buying.
+      If a model is too large, try a smaller <a href="/learn/llm-quantization/">weight quantization</a>.
+      If it only runs out of memory in long conversations, check the <a href="/learn/kv-cache-context-window/">KV cache and context window</a>.
+    </p>
+    <p class="mt-3 text-sm text-[var(--color-text-muted)]">{GPU_COUNT} hardware presets · {CPU_FAMILY_COUNT} CPU families · {ENGINE_COUNT} runtimes</p>
     <!-- Plain-English Architecture Overview & Reference Cheat Sheets -->
     <section
       aria-labelledby="how-rig-lab-works-heading"

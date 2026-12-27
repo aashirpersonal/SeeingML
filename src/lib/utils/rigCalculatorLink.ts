@@ -96,6 +96,18 @@ export function buildRigCalculatorLink(
     };
   }
   const differences: string[] = [];
+  if (sim.engine.id === 'llamacpp' && topo.rig.cpuExpertLayers === 'gate' &&
+      sim.resolvedOffloadMode === 'moe_cpu_offload') {
+    return { url: null, differences: ['Gate-only expert offload is available in the Lab only.'] };
+  }
+  if (sim.engine.id === 'llamacpp' && topo.rig.arcBuild !== undefined)
+    differences.push(`The Calculator estimates the current llama.cpp build. This Lab run uses b${topo.rig.arcBuild}.`);
+  if (sim.engine.id === 'llamacpp' && topo.rig.llamaBackend === 'sycl_legacy')
+    differences.push('The Calculator uses the default SYCL attention kernels.');
+  if (topo.backendMode === 'vulkan')
+    differences.push('The Calculator uses the default GPU backend for this hardware instead of Vulkan.');
+  if (sim.config.promptTokens !== undefined && sim.config.promptTokens < sim.config.contextLength)
+    differences.push('Calculator speed assumes the full context. The Lab estimates speed at your prompt length.');
   if (sim.unsupportedReason) differences.push(sim.unsupportedReason);
   const runtime = mapEngineToCalculatorRuntime(sim.config.engineId);
   const quantId = mapLabQuantToCalculatorQuant(sim.config.quantId);

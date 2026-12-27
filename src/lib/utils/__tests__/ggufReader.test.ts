@@ -146,10 +146,26 @@ test('encoded row length uses the tensor type, independent of the advertised fil
   fail(file([tensor('t', 42, [1])]), /Unsupported GGML/);
 });
 
+test('little-endian v2 uses the same uint64 counts, tokenizer arrays and aligned offsets as v3', () => {
+  const v3 = file(
+    [tensor('A', 12, [256, 3]), tensor('B', 0, [4], 448)],
+    [entry('tokenizer.ggml.tokens', 9, u32(8), u64(2), str('a'), str('🌍'))],
+  );
+  const v2 = Buffer.from(v3);
+  v2.writeUInt32LE(2, 4);
+  const size = padded(v3.length) + 464;
+  assert.deepEqual(readGgufHeader(v2, size), readGgufHeader(v3, size));
+  assert.throws(() => readGgufHeader(v2, size - 1), /tensor|match the file/i);
+  v2.writeUInt32BE(2, 4);
+  fail(v2, /little-endian/);
+});
+
 test('directory rejects invalid counts, dimensions, overlapping ranges and arithmetic overflow', () => {
   const b = file([single]);
-  fail(Buffer.concat([Buffer.from('FUGG'), b.subarray(4)]), /version 3/);
-  fail(Buffer.concat([b.subarray(0, 4), u32(2), b.subarray(8)]), /version 3/);
+  fail(Buffer.concat([Buffer.from('FUGG'), b.subarray(4)]), /version 2 or 3/);
+  for (const version of [0, 1, 4]) {
+    fail(Buffer.concat([b.subarray(0, 4), u32(version), b.subarray(8)]), /version 2 or 3/);
+  }
   fail(Buffer.concat([b.subarray(0, 8), u64(1n << 63n), b.subarray(16)]), /exact range/);
   fail(Buffer.concat([b.subarray(0, 16), u64(4097)]), /counts/);
   fail(file([]), /counts/);

@@ -80,19 +80,17 @@ const citationOnlineDate = updatedAt ? updatedAt.slice(0, 10).replace(/-/g, '/')
 
     {import.meta.env.PROD && (
       <>
-        <!-- Google Analytics (Google tag) -->
-        <script
-          is:inline
-          async
-          fetchpriority="low"
-          src="https://www.googletagmanager.com/gtm.js?id=GTM-P9TPSQHW"
-        ></script>
+        <!-- Keep local builds and deployment previews out of the production property. -->
         <script is:inline>
-          window.dataLayer = window.dataLayer || [];
-          function gtag() {
-            dataLayer.push(arguments);
+          if (location.hostname === 'seeingml.com' || location.hostname === 'www.seeingml.com') {
+            window.dataLayer = window.dataLayer || [];
+            window.dataLayer.push({ 'gtm.start': Date.now(), event: 'gtm.js' });
+            const tag = document.createElement('script');
+            tag.async = true;
+            tag.fetchPriority = 'low';
+            tag.src = 'https://www.googletagmanager.com/gtm.js?id=GTM-P9TPSQHW';
+            document.head.appendChild(tag);
           }
-          gtag('js', new Date());
         </script>
       </>
     )}

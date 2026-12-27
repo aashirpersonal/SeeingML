@@ -7,15 +7,19 @@
 /domains/mathematical-foundations                                     /learn/#math-toolkit                     301
 /domains/mathematical-foundations/                                    /learn/#math-toolkit                     301
 /domains/math-toolkit                                                 /learn/#math-toolkit                     301
+/domains/math-toolkit/                                                /learn/#math-toolkit                     301
 /domains/data-features                                                /learn/#working-with-data                301
 /domains/data-features/                                               /learn/#working-with-data                301
 /domains/working-with-data                                            /learn/#working-with-data                301
+/domains/working-with-data/                                           /learn/#working-with-data                301
 /domains/how-machines-learn                                           /learn/#how-machines-learn               301
+/domains/how-machines-learn/                                          /learn/#how-machines-learn               301
 /domains/neural-networks                                              /learn/#neural-networks-deep-learning    301
 /domains/neural-networks/                                             /learn/#neural-networks-deep-learning    301
 /domains/deep-learning                                                /learn/#neural-networks-deep-learning    301
 /domains/deep-learning/                                               /learn/#neural-networks-deep-learning    301
 /domains/neural-networks-deep-learning                                /learn/#neural-networks-deep-learning    301
+/domains/neural-networks-deep-learning/                               /learn/#neural-networks-deep-learning    301
 /domains/unsupervised-learning                                        /learn/#core-ml-models                   301
 /domains/unsupervised-learning/                                       /learn/#core-ml-models                   301
 
@@ -25,39 +29,61 @@
 /topics/mathematical-foundations/vectors/what-is-a-vector             /learn/vectors-dot-products/             301
 /topics/mathematical-foundations/vectors/what-is-a-vector/            /learn/vectors-dot-products/             301
 /topics/mathematical-foundations/vectors/vector-operations            /learn/vectors-dot-products/             301
+/topics/mathematical-foundations/vectors/vector-operations/           /learn/vectors-dot-products/             301
 /topics/mathematical-foundations/vectors/vector-spaces-basis          /learn/vector-spaces-basis/              301
+/topics/mathematical-foundations/vectors/vector-spaces-basis/         /learn/vector-spaces-basis/              301
 /topics/mathematical-foundations/matrices                             /learn/matrix-multiplication/            301
 /topics/mathematical-foundations/matrices/                            /learn/matrix-multiplication/            301
 /topics/mathematical-foundations/matrices/what-does-a-matrix-do       /learn/matrix-multiplication/            301
+/topics/mathematical-foundations/matrices/what-does-a-matrix-do/      /learn/matrix-multiplication/            301
 /topics/mathematical-foundations/matrices/matrix-multiplication       /learn/matrix-multiplication/            301
+/topics/mathematical-foundations/matrices/matrix-multiplication/      /learn/matrix-multiplication/            301
 /topics/mathematical-foundations/matrices/eigenvectors                /learn/eigenvalues-and-eigenvectors/     301
+/topics/mathematical-foundations/matrices/eigenvectors/               /learn/eigenvalues-and-eigenvectors/     301
 /topics/mathematical-foundations/derivatives                          /learn/derivatives-gradients/            301
 /topics/mathematical-foundations/derivatives/                         /learn/derivatives-gradients/            301
 /topics/neural-networks/derivatives                                   /learn/derivatives-gradients/            301
 /topics/neural-networks/derivatives/                                  /learn/derivatives-gradients/            301
 /topics/mathematical-foundations/derivatives/the-derivative           /learn/derivatives-gradients/            301
+/topics/mathematical-foundations/derivatives/the-derivative/          /learn/derivatives-gradients/            301
 /topics/mathematical-foundations/derivatives/the-gradient             /learn/derivatives-gradients/            301
+/topics/mathematical-foundations/derivatives/the-gradient/            /learn/derivatives-gradients/            301
 /topics/mathematical-foundations/derivatives/the-chain-rule           /learn/the-chain-rule/                   301
+/topics/mathematical-foundations/derivatives/the-chain-rule/          /learn/the-chain-rule/                   301
 /topics/neural-networks/gradient-descent                              /learn/gradient-descent/                 301
 /topics/neural-networks/gradient-descent/                             /learn/gradient-descent/                 301
 /topics/neural-networks/gradient-descent/learning-rate                /learn/gradient-descent/                 301
 /topics/neural-networks/gradient-descent/learning-rate/               /learn/gradient-descent/                 301
 /topics/data-features/understanding-data/what-is-a-dataset            /learn/descriptive-statistics/           301
+/topics/data-features/understanding-data/what-is-a-dataset/           /learn/descriptive-statistics/           301
 /topics/data-features/understanding-data/types-of-data                /learn/descriptive-statistics/           301
+/topics/data-features/understanding-data/types-of-data/               /learn/descriptive-statistics/           301
 /topics/data-features/understanding-data/descriptive-statistics       /learn/descriptive-statistics/           301
+/topics/data-features/understanding-data/descriptive-statistics/      /learn/descriptive-statistics/           301
 /topics/data-features/understanding-data/probability-distributions    /learn/probability-distributions/        301
+/topics/data-features/understanding-data/probability-distributions/   /learn/probability-distributions/        301
 /topics/data-features/understanding-data/data-quality-outliers        /learn/data-quality-outliers/            301
+/topics/data-features/understanding-data/data-quality-outliers/       /learn/data-quality-outliers/            301
 /topics/data-features/features-representations/feature-vectors        /learn/similarity-distance/              301
+/topics/data-features/features-representations/feature-vectors/       /learn/similarity-distance/              301
 /topics/data-features/features-representations/categorical-encoding   /learn/one-hot-encoding/                 301
+/topics/data-features/features-representations/categorical-encoding/  /learn/one-hot-encoding/                 301
 /topics/data-features/features-representations/normalisation-scaling  /learn/feature-scaling-normalization/    301
+/topics/data-features/features-representations/normalisation-scaling/ /learn/feature-scaling-normalization/    301
 /topics/data-features/features-representations/similarity-distance    /learn/similarity-distance/              301
+/topics/data-features/features-representations/similarity-distance/   /learn/similarity-distance/              301
 /topics/data-features/features-representations/feature-engineering    /learn/feature-engineering/              301
+/topics/data-features/features-representations/feature-engineering/   /learn/feature-engineering/              301
 /topics/data-features/features-representations/feature-selection      /learn/feature-engineering/              301
 /topics/data-features/features-representations/feature-selection/     /learn/feature-engineering/              301
 /topics/data-features/dimensionality/curse-of-dimensionality          /learn/similarity-distance/              301
+/topics/data-features/dimensionality/curse-of-dimensionality/         /learn/similarity-distance/              301
 /topics/data-features/dimensionality/correlation-redundancy           /learn/feature-engineering/              301
+/topics/data-features/dimensionality/correlation-redundancy/          /learn/feature-engineering/              301
 /topics/data-features/dimensionality/principal-component-analysis     /learn/principal-component-analysis/     301
+/topics/data-features/dimensionality/principal-component-analysis/    /learn/principal-component-analysis/     301
 /topics/data-features/dimensionality/other-reduction-techniques       /learn/principal-component-analysis/     301
+/topics/data-features/dimensionality/other-reduction-techniques/      /learn/principal-component-analysis/     301
 
 # Upgraded US/high-volume SEO slugs -> permanent 1-hop 301 from previous slugs
 /learn/categorical-encoding                                           /learn/one-hot-encoding/                 301
@@ -75,18 +101,31 @@
 
 # Consolidated legacy chapter slugs -> canonical flagship visual stories
 /learn/what-is-a-dataset                                              /learn/descriptive-statistics/           301
+/learn/what-is-a-dataset/                                             /learn/descriptive-statistics/           301
 /learn/types-of-data                                                  /learn/descriptive-statistics/           301
+/learn/types-of-data/                                                 /learn/descriptive-statistics/           301
 /learn/feature-vectors                                                /learn/similarity-distance/              301
+/learn/feature-vectors/                                               /learn/similarity-distance/              301
 /learn/curse-of-dimensionality                                        /learn/similarity-distance/              301
+/learn/curse-of-dimensionality/                                       /learn/similarity-distance/              301
 /learn/feature-selection                                              /learn/feature-engineering/              301
+/learn/feature-selection/                                             /learn/feature-engineering/              301
 /learn/correlation-redundancy                                         /learn/feature-engineering/              301
+/learn/correlation-redundancy/                                        /learn/feature-engineering/              301
 /learn/other-reduction-techniques                                     /learn/principal-component-analysis/     301
+/learn/other-reduction-techniques/                                    /learn/principal-component-analysis/     301
 /learn/learning-rate                                                  /learn/gradient-descent/                 301
+/learn/learning-rate/                                                 /learn/gradient-descent/                 301
 /learn/what-is-a-vector                                               /learn/vectors-dot-products/             301
+/learn/what-is-a-vector/                                              /learn/vectors-dot-products/             301
 /learn/vector-operations                                              /learn/vectors-dot-products/             301
+/learn/vector-operations/                                             /learn/vectors-dot-products/             301
 /learn/what-does-a-matrix-do                                          /learn/matrix-multiplication/            301
+/learn/what-does-a-matrix-do/                                         /learn/matrix-multiplication/            301
 /learn/the-derivative                                                 /learn/derivatives-gradients/            301
+/learn/the-derivative/                                                /learn/derivatives-gradients/            301
 /learn/the-gradient                                                   /learn/derivatives-gradients/            301
+/learn/the-gradient/                                                  /learn/derivatives-gradients/            301
 
 # Dynamic wildcard fallbacks MUST stay at the very bottom so Cloudflare Workers
 # keeps all exact paths above in its O(1) staticRedirects table.

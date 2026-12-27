@@ -11,6 +11,18 @@ body:has(.lab-frame) #main-content,
 .lab-frame .tool-reference:not([open]) {
   display: none;
 }
+@media (scripting: none) {
+  .lab-frame .tool-reference:not([open]) {
+    display: block;
+    position: fixed;
+    bottom: 0;
+    z-index: 65;
+    width: 100%;
+    padding-inline: 5%;
+    background: var(--color-bg);
+  }
+  .lab-frame .tool-reference:not([open]) > summary span { display: none; }
+}
 .lab-frame .tool-reference[open] {
   position: fixed;
   inset: 0;

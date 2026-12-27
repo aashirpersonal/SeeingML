@@ -101,8 +101,9 @@ export const INFERENCE_ENGINE_CATALOG: readonly InferenceEngineSpec[] = [
       'Universal GGUF engine across CUDA, ROCm, Vulkan, Metal, SYCL, and CPU with ClassLRU MoE cache, --n-cpu-moe, --tensor-split, RPC clustering, and Direct I/O sparse tables.',
     supportedVendors: ['nvidia', 'amd', 'intel', 'apple', 'cpu'],
     supportedOs: ['linux_headless', 'linux_desktop', 'windows_wddm', 'macos_metal'],
-    supportedQuantFamilies: ['fp16', 'gguf', 'iqk'],
-    manualOnlyQuantFamilies: ['iqk'],
+    // FP4 GGUF profiles are checkpoint-specific. See inference/compatibility.ts.
+    supportedQuantFamilies: ['fp16', 'gguf', 'iqk', 'mxfp4', 'nvfp4'],
+    manualOnlyQuantFamilies: ['iqk', 'nvfp4'],
     supportedKvPrecisions: ['fp16', 'q8', 'q4'],
     kvCacheMode: 'contiguous',
     kvPagingOverheadPct: 0,

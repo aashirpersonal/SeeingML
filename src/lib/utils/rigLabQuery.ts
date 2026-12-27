@@ -2,6 +2,8 @@
 // Proprietary & excluded from the MIT License. See LICENSE-TOOLS for terms.
 // Unauthorized copying, redistribution, or derivative use is prohibited.
 
+import { validArcBuild } from '../inference/arcPerformance';
+import { supportsArcBuild } from './rigPlatform';
 import { AMAZON_REGIONS, type AmazonRegionId } from '../data/affiliateConfig';
 import {
   CLUSTER_INTERCONNECTS,
@@ -18,7 +20,8 @@ import {
   type LabQuantId,
 } from './llmVramEngine';
 import type { LabMemoryPreference } from './labMemory';
-import type { RigGpuSlot, RigRunConfig, RigSpec, SpeculativeWorkload } from './rigPhysicsEngine';
+import { validCpuExperts } from '../inference/cpuExperts';
+import { llamaBackendChoice, supportsCpuExperts, supportsLegacySycl, type RigGpuSlot, type RigRunConfig, type RigSpec, type SpeculativeWorkload } from './rigPhysicsEngine';
 import type { RecipeRole, RigArchetypePreset, SpeculativePreference } from './rigSolver';
 
 export const LAB_TASKS = ['general', 'chat', 'coding', 'reasoning', 'documents'] as const;
@@ -141,6 +144,12 @@ export function serializeLabQuery(s: LabSetup): string {
   }
   // Cost can be used before setting up hardware. Do not invent a demo rig on replay.
   if (!s.setupComplete) return p.toString();
+  if (rig.llamaBackend && llamaBackendChoice(rig)) p.set('llamaBackend', rig.llamaBackend);
+  if (rig.arcBuild !== undefined) {
+    if (!supportsArcBuild(rig) || !validArcBuild(rig.arcBuild)) invalid('Arc build');
+    p.set('arcBuild', String(rig.arcBuild));
+  }
+  if (rig.cpuExpertLayers !== undefined) p.set('cpuExperts', String(rig.cpuExpertLayers));
   if (s.activePresetId) {
     p.set('preset', s.activePresetId);
   } else {
@@ -281,6 +290,26 @@ export function parseLabQuery(
       electricityUsdPerKwh,
     };
   }
+  if (p.has('arcBuild')) {
+    const raw = p.get('arcBuild')!;
+    if (!/^\d{4,5}$/.test(raw) || !supportsArcBuild(rig) || !validArcBuild(Number(raw))) invalid('Arc build');
+    rig = { ...rig, arcBuild: Number(raw) };
+  }
+  if (p.has('llamaBackend')) {
+    const backend = p.get('llamaBackend');
+    if (backend === 'vulkan' && llamaBackendChoice(rig)) rig = { ...rig, llamaBackend: backend };
+    else if (backend === 'sycl_legacy' && supportsLegacySycl(rig)) rig = { ...rig, llamaBackend: backend };
+    else invalid('llama.cpp backend');
+  }
+  const selectedModelId = catalogId(p.get('model') ?? d.selectedModelId, MODEL_PRESETS, 'model');
+  if (p.has('cpuExperts')) {
+    const model = MODEL_PRESETS.find(m => m.id === selectedModelId)!;
+    const raw = p.get('cpuExperts')!;
+    const cpuExpertLayers = raw === 'gate' || raw === 'all' ? raw
+      : bounded(raw, 1, model.layers, 'CPU expert layers');
+    if (!supportsCpuExperts(rig) || !validCpuExperts(model, cpuExpertLayers)) invalid('CPU expert placement');
+    rig = { ...rig, cpuExpertLayers };
+  }
   const pin = p.get('pinq');
   const candidate = p.get('candidate');
   if (candidate !== null && !/^[a-z0-9_-]{1,48}(\|[a-z0-9_-]{1,48}){4}$/.test(candidate))
@@ -292,10 +321,10 @@ export function parseLabQuery(
     memoryPreference: choice('memory', ['device', 'ram', 'ssd'], d.memoryPreference),
     setupComplete: id !== null || hasHardware(p),
     activePresetId: id,
-    selectedModelId: catalogId(p.get('model') ?? d.selectedModelId, MODEL_PRESETS, 'model'),
+    selectedModelId,
     rig,
     targetContext: number('ctx', 1024, 2097152, d.targetContext),
-    promptTokens: number('ptok', 128, 131072, d.promptTokens),
+    promptTokens: number('ptok', 128, 2097152, d.promptTokens),
     batchSize: number('batch', 1, 64, d.batchSize),
     minQualitySpeed: choice('ms', [10, 15, 30], d.minQualitySpeed),
     speculativePreference: choice(

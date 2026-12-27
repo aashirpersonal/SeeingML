@@ -1,14 +1,19 @@
 // Copyright (c) 2026 Muhammad Aashir Irshad (SeeingML). All Rights Reserved.
 // Proprietary & excluded from the MIT License. See LICENSE-TOOLS for terms.
 
-// A GGUF v3 directory precedes the weight payload. Only the directory needs
+// A GGUF directory precedes the weight payload. Only the directory needs
 // to be present in memory. The file size must come from the same revision.
 export const GGUF_HEADER_LIMIT = 8 * 1024 * 1024;
+// Large BPE vocabularies can exceed the ordinary directory budget by
+// themselves. Only the two validated, skipped string arrays get extra space.
+export const GGUF_PREFIX_LIMIT = 16 * 1024 * 1024;
+export const GGUF_MAX_SHARDS = 16;
 
 export class IncompleteGgufHeader extends Error {
   constructor(
     readonly requiredBytes: number,
     readonly minimumBytes = requiredBytes,
+    readonly limit = GGUF_HEADER_LIMIT,
   ) {
     super('Read more of the GGUF header.');
     this.name = 'IncompleteGgufHeader';
@@ -50,6 +55,8 @@ const blocks = new Map<number, readonly [number, number]>([
   [23, [256, 136]], // IQ4_XS
   [29, [256, 56]], // IQ1_M
   [30, [1, 2]], // BF16
+  [39, [32, 17]], // MXFP4
+  [40, [64, 36]], // NVFP4
 ]);
 
 // All supported block types occupy an exact binary fraction of a byte
@@ -72,7 +79,11 @@ function safe(value: number) {
 // Metadata IDs 8 and 9 identify variable-length strings and arrays.
 const widths = [1, 1, 2, 2, 4, 4, 4, 1, 0, 0, 8, 8, 8];
 
-export function readGgufHeader(bytes: Uint8Array, fileSize: number) {
+export function readGgufHeader(
+  bytes: Uint8Array,
+  fileSize: number,
+  shard?: { index: number; count: number },
+) {
   requireValid(
     Number.isSafeInteger(fileSize) && fileSize >= bytes.length && fileSize >= 24,
     'Invalid file size.',
@@ -80,12 +91,13 @@ export function readGgufHeader(bytes: Uint8Array, fileSize: number) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
   let position = 0;
+  let limit = GGUF_HEADER_LIMIT;
   function take(size: number) {
     const start = position;
     const end = start + size;
     requireValid(end <= fileSize, 'Truncated header.');
-    requireValid(end <= GGUF_HEADER_LIMIT, 'Header exceeds the 8 MiB import limit.');
-    if (end > bytes.length) throw new IncompleteGgufHeader(end);
+    requireValid(end <= limit, 'Header exceeds the 8 MiB directory or 16 MiB total import limit.');
+    if (end > bytes.length) throw new IncompleteGgufHeader(end, end, limit);
     position = end;
     return start;
   }
@@ -142,11 +154,20 @@ export function readGgufHeader(bytes: Uint8Array, fileSize: number) {
     }
   }
 
-  requireValid(u32() === 0x46554747 && u32() === 3, 'Expected little-endian GGUF version 3.');
+  // ggml/docs/gguf.md, Version History. V2 introduced uint64 lengths.
+  // V3 added big-endian encoding, which this reader intentionally rejects.
+  const magic = u32();
+  const version = u32();
+  requireValid(
+    magic === 0x46554747 && (version === 2 || version === 3),
+    'Expected little-endian GGUF version 2 or 3.',
+  );
   const tensorCount = u64();
   const keyCount = u64();
   requireValid(
-    tensorCount > 0 && tensorCount <= 32768 && keyCount <= 4096,
+    // llama.cpp --no-tensor-first-split writes a metadata-only first
+    // part. Its file size must still equal the aligned directory below.
+    (tensorCount > 0 || shard?.index === 0) && tensorCount <= 32768 && keyCount <= 4096,
     'Invalid directory counts.',
   );
   const metadata = new Map<string, Scalar>();
@@ -154,6 +175,7 @@ export function readGgufHeader(bytes: Uint8Array, fileSize: number) {
   // unsigned counts from equal-valued signed integers or floats.
   const metadataTypes = new Map<string, number>();
   const arrayLengths = new Map<string, number>();
+  const numericArrays = new Map<string, readonly number[]>();
   let stringEntries = 0;
   for (let i = 0; i < keyCount; i++) {
     const key = string(65535);
@@ -175,6 +197,9 @@ export function readGgufHeader(bytes: Uint8Array, fileSize: number) {
       if (item === 8) {
         stringEntries += count;
         requireValid(stringEntries <= 1_000_000, 'Too many tokenizer entries.');
+        const previous = limit;
+        const start = position;
+        if (tokenizerStrings) limit = GGUF_PREFIX_LIMIT;
         let j = 0;
         try {
           for (; j < count; j++) string(1024 * 1024, true);
@@ -183,19 +208,30 @@ export function readGgufHeader(bytes: Uint8Array, fileSize: number) {
           // Even empty strings have a uint64 length. The current entry's
           // length or payload is already included in requiredBytes.
           const remaining = count - j - 1;
-          throw new IncompleteGgufHeader(error.requiredBytes, error.requiredBytes + 8 * remaining);
+          throw new IncompleteGgufHeader(
+            error.requiredBytes,
+            error.requiredBytes + 8 * remaining,
+            limit,
+          );
         }
+        if (tokenizerStrings) limit = Math.min(GGUF_PREFIX_LIMIT, previous + position - start);
       } else {
         const width = widths[item];
         requireValid(
           width && count <= GGUF_HEADER_LIMIT / width,
           'Invalid array size or element type.',
         );
-        const start = take(count * width);
-        if (item === 7) {
+        // Keep short per-layer arrays such as sliding_window_pattern. Do
+        // not materialize token IDs, scores or other vocabulary-size arrays.
+        if (count <= 256) {
+          const values = Array.from({ length: count }, () => Number(scalar(item)));
+          requireValid(values.every(Number.isFinite), 'Non-finite metadata.');
+          numericArrays.set(key, values);
+        } else if (item === 7) {
+          const start = take(count);
           for (let j = start; j < position; j++)
             requireValid(bytes[j] <= 1, 'Malformed boolean array.');
-        }
+        } else take(count * width);
       }
       continue;
     }
@@ -203,12 +239,33 @@ export function readGgufHeader(bytes: Uint8Array, fileSize: number) {
     requireValid(typeof value !== 'number' || Number.isFinite(value), 'Non-finite metadata.');
     metadata.set(key, value);
   }
-  requireValid(
-    (metadata.get('split.count') ?? 1) === 1 &&
-      (metadata.get('split.no') ?? 0) === 0 &&
-      (metadata.get('split.tensors.count') ?? tensorCount) === tensorCount,
-    'Only complete single-file models are supported.',
-  );
+  if (shard) {
+    // llama.cpp split numbers are zero-based in the directory, one-based
+    // in filenames. The tensor count covers *all* files in the set.
+    const total = metadata.get('split.tensors.count');
+    requireValid(
+      shard.count > 1 &&
+        shard.count <= GGUF_MAX_SHARDS &&
+        shard.index >= 0 &&
+        shard.index < shard.count &&
+        metadataTypes.get('split.no') === 2 &&
+        metadata.get('split.no') === shard.index &&
+        metadataTypes.get('split.count') === 2 &&
+        metadata.get('split.count') === shard.count &&
+        metadataTypes.get('split.tensors.count') === 5 &&
+        typeof total === 'number' &&
+        total >= Math.max(tensorCount, shard.count - 1) &&
+        total <= 32768,
+      'GGUF shard metadata disagrees with the expected split.',
+    );
+  } else {
+    requireValid(
+      (metadata.get('split.count') ?? 1) === 1 &&
+        (metadata.get('split.no') ?? 0) === 0 &&
+        (metadata.get('split.tensors.count') ?? tensorCount) === tensorCount,
+      'Expected a complete single-file model or a verified set of GGUF shards.',
+    );
+  }
   const alignment = metadata.get('general.alignment') ?? 32;
   requireValid(
     typeof alignment === 'number' &&
@@ -262,6 +319,7 @@ export function readGgufHeader(bytes: Uint8Array, fileSize: number) {
     metadata: metadata as ReadonlyMap<string, Scalar>,
     metadataTypes: metadataTypes as ReadonlyMap<string, number>,
     arrayLengths: arrayLengths as ReadonlyMap<string, number>,
+    numericArrays: numericArrays as ReadonlyMap<string, readonly number[]>,
     tensors: tensors as readonly Tensor[],
     dataStart,
     alignment,

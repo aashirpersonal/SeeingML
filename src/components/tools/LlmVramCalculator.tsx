@@ -2012,8 +2012,8 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                     )}
                     {choices.quantIds.map((id) => (
                       <option key={id} value={id}>
-                        {resolveQuantDisplay(id).shortLabel}
-                        {id === breakdown.nativeQuantId && id !== 'native' ? ' · native' : ''}
+                        {breakdown.resolvedModel.gguf?.quantLabel ?? resolveQuantDisplay(id).shortLabel}
+                        {!breakdown.resolvedModel.gguf && id === breakdown.nativeQuantId && id !== 'native' ? ' · native' : ''}
                       </option>
                     ))}
                   </select>
@@ -2076,7 +2076,8 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
               {breakdown.resolvedModel.gguf && (
                 <p className="tw-note">
                   This GGUF contains{' '}
-                  {getQuantFormat(breakdown.resolvedModel.gguf.quantId).shortLabel} weights. Use
+                  {breakdown.resolvedModel.gguf.quantLabel ??
+                    getQuantFormat(breakdown.resolvedModel.gguf.quantId).shortLabel} weights. Use
                   llama.cpp with one user or choose another file above.
                 </p>
               )}
@@ -3011,7 +3012,7 @@ export function LlmVramCalculator({ embedMode = false }: LlmVramCalculatorProps)
                   ) : (
                     speed !== null && (
                       <div>
-                        <dt>{multiUser ? 'Speed per user' : 'Est. speed'}</dt>
+                        <dt>{multiUser ? 'Speed per user' : 'Est. speed'} · full context</dt>
                         <dd>
                           {speed} <small>tok/s</small>
                         </dd>

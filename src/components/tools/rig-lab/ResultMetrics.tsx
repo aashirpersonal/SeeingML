@@ -4,6 +4,9 @@
 import { useId, useState } from 'react';
 import { formatContextLabel, round1, round2 } from '@lib/utils/llmVramEngine';
 import { classifyRigPlacement, type RigSimulationResult } from '@lib/utils/rigPhysicsEngine';
+import { supportsArcBuild } from '@lib/utils/rigPlatform';
+import { ARC_DPAS_BUILD } from '@lib/inference/arcPerformance';
+import { contextName } from './labWorkflow';
 import { DeskIcon } from './DeskIcon';
 
 function method(sim: RigSimulationResult) {
@@ -18,7 +21,11 @@ function method(sim: RigSimulationResult) {
         : '';
   const weights = sim.effectiveQuantLabel;
   const cache = sim.config.kvPrecisionId.toUpperCase() + ' KV cache';
-  return spec ? weights + ', ' + cache + ' and ' + spec : weights + ' and ' + cache;
+  const recipe = spec ? weights + ', ' + cache + ' and ' + spec : weights + ' and ' + cache;
+  if (sim.engine.id !== 'llamacpp' || !sim.moeOffloadLayersUsed) return recipe;
+  return recipe + (sim.topology.rig.cpuExpertLayers === 'gate'
+    ? ' · Expert gates on CPU'
+    : ' · CPU experts in ' + sim.moeOffloadLayersUsed + '/' + sim.model.layers + ' layers');
 }
 
 function firstToken(seconds: number) {
@@ -73,6 +80,28 @@ function deviceUse(sim: RigSimulationResult) {
   return { label, scope, reason: memory ? reason + ' ' + memory : reason };
 }
 
+function speedCaveat(sim: RigSimulationResult, backend: string) {
+  const devices = sim.topology.activeGpuSlots.filter((s) => sim.usedSlotIndices.includes(s.slotIndex));
+  if (backend && (sim.model.attentionLayerRatio ?? 1) < 1 && devices.some((s) => s.gpu.vendor === 'intel')) {
+    if (supportsArcBuild(sim.topology.rig) && sim.topology.rig.arcBuild === undefined) {
+      return 'Arc estimate assumes a current llama.cpp build. Comparing an older run? Match its build number and backend in Tune.';
+    }
+    return 'Low confidence on Arc. Hybrid model speeds vary with drivers, memory mapping and kernel support.';
+  }
+  if (devices.some((s) => s.gpu.arch === 'vega')) {
+    return 'Legacy AMD estimate. Speed varies with the build, power limit and GPU kernels.';
+  }
+  if (backend && sim.moeOffloadLayersUsed) {
+    const { channels, effectiveHostRamBwGBs } = sim.topology;
+    return `CPU expert estimate assumes ${Math.round(effectiveHostRamBwGBs)} GB/s across ${channels} memory ${channels === 1 ? 'channel' : 'channels'}. Thread count also affects speed.`;
+  }
+  if (backend.startsWith('SYCL')) {
+    return 'Long prompts are sensitive to the SYCL attention kernel. Match your build in Tune.';
+  }
+  if (backend === 'Vulkan') return 'Generic Vulkan estimate. Speed depends on the build and driver.';
+  return null;
+}
+
 export function ResultMetrics({
   sim,
   memoryOnly,
@@ -100,6 +129,13 @@ export function ResultMetrics({
   } = sim;
   const [showHelp, setShowHelp] = useState(false);
   const helpId = useId();
+  const depth = Math.min(sim.config.promptTokens ?? sim.config.contextLength, sim.config.contextLength);
+  const { arcBuild, llamaBackend } = topology.rig;
+  const legacy = llamaBackend === 'sycl_legacy' || (arcBuild !== undefined && arcBuild < ARC_DPAS_BUILD);
+  const backend = sim.engine.id === 'llamacpp' && sim.resolvedOffloadMode !== 'cpu_only'
+    ? ({ cuda: 'CUDA', rocm: 'ROCm', sycl: legacy ? 'SYCL legacy' : 'SYCL', vulkan: 'Vulkan', metal: 'Metal', vulkan_mixed: 'Vulkan', cpu: '' })[topology.backendMode]
+    : '';
+  const caveat = speedCaveat(sim, backend);
   const fastest = hasComparison && !faster && !sim.model.basalt;
   const usage = deviceUse(sim);
   const alternative = faster && deviceUse(faster);
@@ -110,7 +146,7 @@ export function ResultMetrics({
     <>
       <button type="button" className="ds-spec" onClick={tune} title="Tune the current setup">
         <span>
-          <strong>{sim.engine.shortLabel}</strong> with {method(sim)}
+          <strong>{sim.engine.shortLabel}{backend && ' · ' + backend}{backend && arcBuild && ' b' + arcBuild}</strong> with {method(sim)}
         </span>
         <DeskIcon name="tune" size={15} />
       </button>
@@ -128,7 +164,7 @@ export function ResultMetrics({
               >
                 <DeskIcon name="bolt" size={14} />
                 {fastest ? 'Fastest estimate' : 'Estimated speed'}
-                {perUser ? ' per user' : ''}
+                {perUser ? ' per user' : ''} · prompt {contextName(depth)}
                 <DeskIcon name="help" size={13} />
               </button>
             </dt>
@@ -161,7 +197,8 @@ export function ResultMetrics({
       </dl>
       {!memoryOnly && (
         <p className="ds-note" hidden={!showHelp} id={helpId}>
-          This estimates output speed after the first token. A benchmark’s best decode is its
+          Output speed is estimated after a {depth.toLocaleString('en-US')}-token prompt.
+          Memory reserves {contextName(sim.config.contextLength)} per user. A benchmark’s best decode is its
           fastest run. Prefill measures how fast the engine reads the prompt.
           {sim.speculative.effectiveMode !== 'off' &&
             ' Predictable output can be faster because the model accepts more draft tokens at once.'}
@@ -170,6 +207,7 @@ export function ResultMetrics({
             ' As context fills, the KV cache leaves less room for experts on the GPU.'}
         </p>
       )}
+      {!memoryOnly && caveat && <p className="ds-note">{caveat}</p>}
       {usage && (
         <p className="ds-device-use">
           <DeskIcon name="chip" size={15} />

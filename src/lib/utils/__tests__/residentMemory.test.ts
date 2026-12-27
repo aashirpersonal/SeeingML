@@ -87,9 +87,9 @@ test('full attention KV hand calculation and independent sequences', () => {
 test('the reported recurrent subset is already included once in total cache', () => {
   const hybrid = MODEL_PRESETS.find((m) => m.id === 'qwen-3.5-9b')!;
   const fixed = computeFixedSsmStateGB(hybrid, 1);
-  assert.equal(fixed, 27 * 0.002);
+  assert.equal(fixed, 24 * 0.002);
   for (const ctx of [8192, 16384]) {
-    const attentionGiB = (9 * ctx * 2 * 8 * 128 * 2) / 2 ** 30;
+    const attentionGiB = (8 * ctx * 2 * 4 * 256 * 2) / 2 ** 30;
     assert.equal(computeKvCacheGB(hybrid, ctx, 1, 'fp16'), attentionGiB + fixed);
   }
 });
